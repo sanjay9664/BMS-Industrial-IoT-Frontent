@@ -1,0 +1,599 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch } from '@/lib/api';
+import { useUiStore } from '@/stores/uiStore';
+import { ClusterWorkspaceShell } from '@/components/cluster/ClusterWorkspaceShell';
+import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
+import {
+  ConfigurationDrawer,
+  ConfirmationModal,
+  JsonViewer,
+  StatusBadge,
+} from '@/components/ui/Primitives';
+
+export default function ClusterDevicesPage() {
+  const { uuid } = useParams<{ uuid: string }>();
+  const queryClient = useQueryClient();
+  const addToast = useUiStore((s) => s.addToast);
+
+  const [showAdd, setShowAdd] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [thirdPartyModalDevice, setThirdPartyModalDevice] = useState<any | null>(null);
+  const [issuedSecret, setIssuedSecret] = useState<any | null>(null);
+
+  const [form, setForm] = useState({
+    onboardingMode: 'NATIVE' as 'NATIVE' | 'LAN_BMS' | 'THIRD_PARTY',
+    name: '',
+    templateId: '',
+    saveIntervalOverrideSec: '',
+    slaveId: 1,
+    hwId: '',
+    tcpTargetId: '',
+    tcpIp: '',
+    tcpPort: 502,
+    tcpUnitId: 1,
+    bacnetInstance: 1001,
+    bacnetIp: '192.168.10.21',
+    opcuaEndpointId: '',
+    opcuaNodePrefix: 'ns=2;s=Line1.',
+    payloadFormat: 'JSON' as 'JSON' | 'HEX' | 'CSV',
+    mappings: [{ incomingPath: '$.telemetry.v_r', templateFieldName: 'avg_voltage_ll', mappingType: 'JSONPATH' }],
+  });
+
+  const [testPayload, setTestPayload] = useState('{"telemetry": {"v_r": 231.4}}');
+  const [testResult, setTestResult] = useState<any | null>(null);
+
+  const { data: cluster } = useQuery({
+    queryKey: ['cluster', uuid],
+    queryFn: () => apiFetch(`/clusters/${uuid}`),
+  });
+
+  const { data: devices = [], isLoading, error, refetch } = useQuery({
+    queryKey: ['cluster-devices', uuid],
+    queryFn: () => apiFetch(`/clusters/${uuid}/devices`),
+  });
+
+  const { data: templates = [] } = useQuery({
+    queryKey: ['templates'],
+    queryFn: () => apiFetch('/templates'),
+  });
+
+  const { data: tcpComms } = useQuery({
+    queryKey: ['cluster-modbus-tcp', uuid],
+    queryFn: () => apiFetch(`/clusters/${uuid}/comms/modbus-tcp`),
+  });
+
+  const { data: opcuaEndpoints = [] } = useQuery({
+    queryKey: ['opcua-endpoints', uuid],
+    queryFn: () => apiFetch(`/comms/opcua/endpoints?clusterUuid=${uuid}`),
+  });
+
+  const selectedTemplate = templates.find((t: any) => t.id === form.templateId);
+
+  const createMutation = useMutation({
+    mutationFn: () => {
+      const proto = selectedTemplate?.protocol || 'MODBUS_RTU';
+      let protocolBinding: any = {};
+      if (proto === 'MODBUS_RTU') {
+        protocolBinding = { port: 'RS485_1', slaveId: Number(form.slaveId) };
+      } else if (proto === 'MODBUS_TCP') {
+        protocolBinding = {
+          targetId: form.tcpTargetId || undefined,
+          hostIp: form.tcpIp,
+          port: Number(form.tcpPort),
+          unitId: Number(form.tcpUnitId),
+        };
+      } else if (proto.startsWith('BACNET')) {
+        protocolBinding = { deviceInstance: Number(form.bacnetInstance), ip: form.bacnetIp };
+      } else if (proto === 'OPC_UA') {
+        protocolBinding = { endpointId: form.opcuaEndpointId, nodePrefix: form.opcuaNodePrefix };
+      }
+
+      return apiFetch(`/clusters/${uuid}/devices`, {
+        method: 'POST',
+        body: JSON.stringify({
+          onboardingMode: form.onboardingMode,
+          name: form.name,
+          templateId: form.templateId,
+          saveIntervalOverrideSec: form.saveIntervalOverrideSec ? Number(form.saveIntervalOverrideSec) : null,
+          hwId: form.hwId || undefined,
+          protocolBinding,
+          payloadFormat: form.payloadFormat,
+          mappings: form.mappings,
+        }),
+      });
+    },
+    onSuccess: (res: any) => {
+      queryClient.invalidateQueries({ queryKey: ['cluster-devices', uuid] });
+      queryClient.invalidateQueries({ queryKey: ['cluster', uuid] });
+      setShowAdd(false);
+      if (res.oneTimePassword) {
+        setIssuedSecret({
+          deviceName: res.device.name,
+          deviceUuid: res.device.deviceUuid,
+          oneTimePassword: res.oneTimePassword,
+        });
+      }
+      addToast({ type: 'success', title: 'Sub-Device Onboarded' });
+    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Onboard Failed', message: err.message }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (deviceUuid: string) => apiFetch(`/devices/${deviceUuid}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['cluster-devices', uuid] });
+      setDeleteTarget(null);
+      addToast({ type: 'success', title: 'Device Removed' });
+    },
+  });
+
+  const regenCredsMutation = useMutation({
+    mutationFn: (d: any) =>
+      apiFetch(`/devices/${d.deviceUuid}/third-party-creds`, {
+        method: 'POST',
+        body: JSON.stringify({
+          payloadFormat: form.payloadFormat,
+          mappings: form.mappings,
+        }),
+      }),
+    onSuccess: (res: any) => {
+      queryClient.invalidateQueries({ queryKey: ['cluster-devices', uuid] });
+      setIssuedSecret(res);
+      addToast({ type: 'success', title: 'Third-Party MQTT Credentials Regenerated' });
+    },
+  });
+
+  const testPayloadMutation = useMutation({
+    mutationFn: (deviceUuid: string) =>
+      apiFetch(`/devices/${deviceUuid}/test-third-party-payload`, {
+        method: 'POST',
+        body: JSON.stringify({
+          payload: testPayload,
+          format: form.payloadFormat,
+          mappings: form.mappings,
+        }),
+      }),
+    onSuccess: (res: any) => setTestResult(res),
+  });
+
+  const columns: DataTableColumn<any>[] = [
+    {
+      key: 'name',
+      header: 'Device Name',
+      sortable: true,
+      render: (d) => <span className="fw-semibold">{d.name}</span>,
+    },
+    {
+      key: 'deviceUuid',
+      header: 'Device UUID',
+      render: (d) => <code style={{ fontSize: 11 }}>{d.deviceUuid.slice(0, 8)}...</code>,
+    },
+    { key: 'onboardingMode', header: 'Type' },
+    { key: 'template', header: 'Template', render: (d) => d.template?.name || '—' },
+    { key: 'protocol', header: 'Protocol', render: (d) => <code>{d.template?.protocol}</code> },
+    {
+      key: 'protocolBindingJson',
+      header: 'Protocol Address',
+      render: (d) => <code style={{ fontSize: 11 }}>{JSON.stringify(d.protocolBindingJson || {})}</code>,
+    },
+    { key: 'status', header: 'Status', render: (d) => <StatusBadge status={d.status} /> },
+    {
+      key: 'lastSeenAt',
+      header: 'Last Seen',
+      render: (d) => (d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Never'),
+    },
+    {
+      key: 'resyncRequired',
+      header: 'Sync',
+      render: (d) => <StatusBadge status={d.resyncRequired ? 'PENDING' : 'SYNCED'} />,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (d) => (
+        <div className="d-flex gap-1">
+          <Link href={`/events?clusterUuid=${uuid}&deviceUuid=${d.deviceUuid}`} className="btn btn-sm btn-sochiot-outline">
+            Events
+          </Link>
+          {d.onboardingMode === 'THIRD_PARTY' && (
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-outline"
+              onClick={() => {
+                setThirdPartyModalDevice(d);
+                setForm((f) => ({
+                  ...f,
+                  payloadFormat: d.thirdPartyCredentials?.payloadFormat || 'JSON',
+                  mappings: d.thirdPartyMappings?.length ? d.thirdPartyMappings : f.mappings,
+                }));
+              }}
+            >
+              MQTT
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            onClick={() => setDeleteTarget(d)}
+          >
+            <i className="bi bi-trash" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  const tcpTargets = tcpComms?.profile?.configJson?.targets || [];
+
+  return (
+    <ClusterWorkspaceShell uuid={uuid}>
+      <div className="sochiot-card">
+        <DataTable
+          data={devices}
+          columns={columns}
+          loading={isLoading}
+          error={(error as Error)?.message}
+          onRetry={() => refetch()}
+          searchPlaceholder="Search device name, UUID, address..."
+          toolbarRight={
+            <button type="button" className="btn btn-sm btn-sochiot-primary" onClick={() => setShowAdd(true)}>
+              <i className="bi bi-plus-lg me-1" />
+              Add Device
+            </button>
+          }
+        />
+      </div>
+
+      {/* Add Sub-Device Drawer */}
+      <ConfigurationDrawer
+        open={showAdd}
+        title="Add Sub-Device / Industrial Endpoint"
+        subtitle="Select onboarding mode and bind to a Device Template and Cluster communication pipe"
+        onClose={() => setShowAdd(false)}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => setShowAdd(false)}>Cancel</button>
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-primary"
+              disabled={!form.name || !form.templateId || createMutation.isPending}
+              onClick={() => createMutation.mutate()}
+            >
+              {createMutation.isPending ? 'Adding...' : 'Create Device'}
+            </button>
+          </>
+        }
+      >
+        {/* 3 Distinct Selection Cards */}
+        <label className="form-label fw-bold">1. Onboarding Mode</label>
+        <div className="row g-2 mb-3">
+          {[
+            { key: 'NATIVE', title: 'Native Sub-Device', desc: 'Modbus RTU / On-Board I/O', icon: 'bi-cpu' },
+            { key: 'LAN_BMS', title: 'LAN / BMS Protocol', desc: 'Modbus TCP / BACnet / OPC UA', icon: 'bi-ethernet' },
+            { key: 'THIRD_PARTY', title: 'Third-Party MQTT', desc: 'Direct JSON / Hex / CSV', icon: 'bi-broadcast' },
+          ].map((card) => {
+            const active = form.onboardingMode === card.key;
+            return (
+              <div key={card.key} className="col-4">
+                <div
+                  role="button"
+                  onClick={() => setForm({ ...form, onboardingMode: card.key as any })}
+                  className={`p-2 rounded-3 border h-100 ${active ? 'border-primary bg-primary-subtle' : 'bg-white'}`}
+                >
+                  <i className={`bi ${card.icon} text-primary`} />
+                  <div className="fw-semibold mt-1" style={{ fontSize: 12 }}>{card.title}</div>
+                  <div className="text-label-xs" style={{ fontSize: 10.5 }}>{card.desc}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mb-3">
+          <label className="form-label fw-medium">Device Name *</label>
+          <input
+            className="form-control"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="e.g., Chiller Energy Meter 01"
+          />
+        </div>
+
+        <div className="row g-2 mb-3">
+          <div className="col-8">
+            <label className="form-label fw-medium">Device Template *</label>
+            <select
+              className="form-select"
+              value={form.templateId}
+              onChange={(e) => setForm({ ...form, templateId: e.target.value })}
+            >
+              <option value="">Select Template...</option>
+              {templates.map((t: any) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.protocol})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="col-4">
+            <label className="form-label fw-medium">Save Interval (s)</label>
+            <input
+              type="number"
+              className="form-control"
+              value={form.saveIntervalOverrideSec}
+              onChange={(e) => setForm({ ...form, saveIntervalOverrideSec: e.target.value })}
+              placeholder="Default"
+            />
+          </div>
+        </div>
+
+        {/* Conditional Protocol Addressing */}
+        {selectedTemplate?.protocol === 'MODBUS_RTU' && (
+          <div className="border rounded-3 p-3 mb-3 bg-light">
+            <h6 className="fw-bold mb-2">Modbus RTU Addressing</h6>
+            <div className="row g-2">
+              <div className="col-5">
+                <label className="text-label-xs">Slave ID (1–247)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={247}
+                  className="form-control form-control-sm"
+                  value={form.slaveId}
+                  onChange={(e) => {
+                    const sid = Number(e.target.value);
+                    setForm({
+                      ...form,
+                      slaveId: sid,
+                      hwId: `${cluster?.hwId || ''}${sid}`,
+                    });
+                  }}
+                />
+              </div>
+              <div className="col-7">
+                <label className="text-label-xs">Auto-Generated hwId</label>
+                <input
+                  className="form-control form-control-sm font-monospace"
+                  value={form.hwId || `${cluster?.hwId || ''}${form.slaveId}`}
+                  onChange={(e) => setForm({ ...form, hwId: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedTemplate?.protocol === 'MODBUS_TCP' && (
+          <div className="border rounded-3 p-3 mb-3 bg-light">
+            <h6 className="fw-bold mb-2">Modbus TCP Target Binding</h6>
+            <div className="mb-2">
+              <label className="text-label-xs">Saved TCP Target (from Screen 12)</label>
+              <select
+                className="form-select form-select-sm"
+                value={form.tcpTargetId}
+                onChange={(e) => {
+                  const t = tcpTargets.find((x: any) => x.id === e.target.value);
+                  setForm({
+                    ...form,
+                    tcpTargetId: e.target.value,
+                    tcpIp: t?.hostIp || form.tcpIp,
+                    tcpPort: t?.tcpPort || 502,
+                    tcpUnitId: t?.unitId || 1,
+                  });
+                }}
+              >
+                <option value="">Custom IP / Port</option>
+                {tcpTargets.map((t: any) => (
+                  <option key={t.id} value={t.id}>{t.targetName} ({t.hostIp}:{t.tcpPort})</option>
+                ))}
+              </select>
+            </div>
+            <div className="row g-2">
+              <div className="col-6">
+                <label className="text-label-xs">IP Address</label>
+                <input className="form-control form-control-sm" value={form.tcpIp} onChange={(e) => setForm({ ...form, tcpIp: e.target.value })} />
+              </div>
+              <div className="col-3">
+                <label className="text-label-xs">Port</label>
+                <input type="number" className="form-control form-control-sm" value={form.tcpPort} onChange={(e) => setForm({ ...form, tcpPort: Number(e.target.value) })} />
+              </div>
+              <div className="col-3">
+                <label className="text-label-xs">Unit ID</label>
+                <input type="number" className="form-control form-control-sm" value={form.tcpUnitId} onChange={(e) => setForm({ ...form, tcpUnitId: Number(e.target.value) })} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedTemplate?.protocol?.startsWith('BACNET') && (
+          <div className="border rounded-3 p-3 mb-3 bg-light">
+            <h6 className="fw-bold mb-2">BACnet Device Binding</h6>
+            <div className="row g-2">
+              <div className="col-6">
+                <label className="text-label-xs">Device Instance</label>
+                <input type="number" className="form-control form-control-sm" value={form.bacnetInstance} onChange={(e) => setForm({ ...form, bacnetInstance: Number(e.target.value) })} />
+              </div>
+              <div className="col-6">
+                <label className="text-label-xs">IP / MAC</label>
+                <input className="form-control form-control-sm" value={form.bacnetIp} onChange={(e) => setForm({ ...form, bacnetIp: e.target.value })} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedTemplate?.protocol === 'OPC_UA' && (
+          <div className="border rounded-3 p-3 mb-3 bg-light">
+            <h6 className="fw-bold mb-2">OPC UA Endpoint Binding</h6>
+            <div className="mb-2">
+              <label className="text-label-xs">Server Endpoint (from Screen 14)</label>
+              <select className="form-select form-select-sm" value={form.opcuaEndpointId} onChange={(e) => setForm({ ...form, opcuaEndpointId: e.target.value })}>
+                <option value="">Select Endpoint...</option>
+                {opcuaEndpoints.map((ep: any) => (
+                  <option key={ep.id} value={ep.id}>{ep.profileName} ({ep.endpointUrl})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-label-xs">Node Prefix</label>
+              <input className="form-control form-control-sm font-monospace" value={form.opcuaNodePrefix} onChange={(e) => setForm({ ...form, opcuaNodePrefix: e.target.value })} />
+            </div>
+          </div>
+        )}
+
+        {form.onboardingMode === 'THIRD_PARTY' && (
+          <div className="border rounded-3 p-3 bg-light">
+            <h6 className="fw-bold mb-2">Third-Party MQTT Ingestion Mapping</h6>
+            <div className="mb-2">
+              <label className="text-label-xs">Payload Format</label>
+              <select className="form-select form-select-sm" value={form.payloadFormat} onChange={(e) => setForm({ ...form, payloadFormat: e.target.value as any })}>
+                <option value="JSON">JSON</option>
+                <option value="HEX">Hex / Binary</option>
+                <option value="CSV">CSV</option>
+              </select>
+            </div>
+            {form.mappings.map((m, idx) => (
+              <div key={idx} className="row g-1 mb-1">
+                <div className="col-5">
+                  <input
+                    className="form-control form-control-sm font-monospace"
+                    value={m.incomingPath}
+                    onChange={(e) => {
+                      const next = [...form.mappings];
+                      next[idx] = { ...m, incomingPath: e.target.value };
+                      setForm({ ...form, mappings: next });
+                    }}
+                    placeholder="$.telemetry.v_r"
+                  />
+                </div>
+                <div className="col-5">
+                  <input
+                    className="form-control form-control-sm font-monospace"
+                    value={m.templateFieldName}
+                    onChange={(e) => {
+                      const next = [...form.mappings];
+                      next[idx] = { ...m, templateFieldName: e.target.value };
+                      setForm({ ...form, mappings: next });
+                    }}
+                    placeholder="voltage_r"
+                  />
+                </div>
+                <div className="col-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger w-100"
+                    onClick={() => setForm({ ...form, mappings: form.mappings.filter((_, i) => i !== idx) })}
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-outline mt-1"
+              onClick={() =>
+                setForm({
+                  ...form,
+                  mappings: [...form.mappings, { incomingPath: '', templateFieldName: '', mappingType: 'JSONPATH' }],
+                })
+              }
+            >
+              + Add Mapping Row
+            </button>
+          </div>
+        )}
+      </ConfigurationDrawer>
+
+      {/* Third-Party MQTT Config & Test Simulator Drawer */}
+      <ConfigurationDrawer
+        open={Boolean(thirdPartyModalDevice)}
+        title="Third-Party Direct MQTT Configuration"
+        subtitle={thirdPartyModalDevice?.name}
+        onClose={() => {
+          setThirdPartyModalDevice(null);
+          setTestResult(null);
+        }}
+      >
+        {thirdPartyModalDevice && (
+          <div>
+            <div className="mb-3">
+              <label className="text-label-xs">Ingestion Topic</label>
+              <input
+                className="form-control font-monospace bg-light"
+                readOnly
+                value={thirdPartyModalDevice.thirdPartyCredentials?.ingestionTopic || `ext/${cluster?.tenantId}/${thirdPartyModalDevice.deviceUuid}/up`}
+              />
+            </div>
+            <div className="mb-3">
+              <label className="text-label-xs">MQTT Username</label>
+              <input
+                className="form-control font-monospace bg-light"
+                readOnly
+                value={thirdPartyModalDevice.thirdPartyCredentials?.mqttUsername || 'Not generated'}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-primary mb-3"
+              onClick={() => regenCredsMutation.mutate(thirdPartyModalDevice)}
+            >
+              Regenerate One-Time Password & Save Mappings
+            </button>
+
+            <hr />
+            <h6 className="fw-bold">Live Test Payload Simulator</h6>
+            <textarea
+              className="form-control font-monospace mb-2"
+              rows={3}
+              value={testPayload}
+              onChange={(e) => setTestPayload(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-outline mb-2"
+              onClick={() => testPayloadMutation.mutate(thirdPartyModalDevice.deviceUuid)}
+            >
+              Run Test Payload
+            </button>
+            {testResult && <JsonViewer data={testResult} title="Mapped Output" />}
+          </div>
+        )}
+      </ConfigurationDrawer>
+
+      {/* One-Time Password Display Modal */}
+      {issuedSecret && (
+        <div className="modal d-block" style={{ backgroundColor: 'rgba(6,26,51,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0" style={{ borderRadius: 12 }}>
+              <div className="modal-header">
+                <h6 className="modal-title fw-bold">One-Time MQTT Credentials Issued</h6>
+                <button type="button" className="btn-close" onClick={() => setIssuedSecret(null)} />
+              </div>
+              <div className="modal-body">
+                <div className="alert alert-warning py-2" style={{ fontSize: 12 }}>
+                  Copy the password now. It is hashed in PostgreSQL and will not be shown again.
+                </div>
+                <JsonViewer data={issuedSecret} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmationModal
+        open={Boolean(deleteTarget)}
+        title="Remove Sub-Device"
+        message={`Delete "${deleteTarget?.name}" and trigger cluster resync?`}
+        confirmLabel="Remove"
+        danger
+        loading={deleteMutation.isPending}
+        onConfirm={() => deleteMutation.mutate(deleteTarget.deviceUuid)}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </ClusterWorkspaceShell>
+  );
+}

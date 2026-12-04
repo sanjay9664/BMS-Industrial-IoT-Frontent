@@ -1,0 +1,90 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useUiStore } from '@/stores/uiStore';
+
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:4000/ws';
+
+export function useRealtimeWebSocket() {
+  const queryClient = useQueryClient();
+  const setWsConnected = useUiStore((s) => s.setWsConnected);
+  const setLastWsEventAt = useUiStore((s) => s.setLastWsEventAt);
+  const addToast = useUiStore((s) => s.addToast);
+  const wsRef = useRef<WebSocket | null>(null);
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const connect = () => {
+      if (!active) return;
+      try {
+        const ws = new WebSocket(WS_URL);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          if (!active) return;
+          setWsConnected(true);
+        };
+
+        ws.onclose = () => {
+          if (!active) return;
+          setWsConnected(false);
+          retryRef.current = setTimeout(connect, 3000);
+        };
+
+        ws.onerror = () => {
+          ws.close();
+        };
+
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            setLastWsEventAt(msg.timestamp || new Date().toISOString());
+
+            if (msg.type === 'CLUSTER_STATUS') {
+              queryClient.invalidateQueries({ queryKey: ['clusters'] });
+              queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+              if (msg.clusterUuid) {
+                queryClient.invalidateQueries({ queryKey: ['cluster', msg.clusterUuid] });
+              }
+            } else if (msg.type === 'HEALTH_UPDATE' && msg.clusterUuid) {
+              queryClient.invalidateQueries({ queryKey: ['cluster-health', msg.clusterUuid] });
+            } else if (msg.type === 'COMMAND_ACK') {
+              queryClient.invalidateQueries({ queryKey: ['commands'] });
+              addToast({
+                type: msg.data?.status === 'ACKED' ? 'success' : 'warning',
+                title: `Command ${msg.data?.status || 'Updated'}`,
+                message: `Action ${msg.data?.action || ''} (${msg.data?.latencyMs ?? 0} ms)`,
+              });
+            } else if (msg.type === 'OTA_PROGRESS') {
+              queryClient.invalidateQueries({ queryKey: ['ota-deployments'] });
+            } else if (msg.type === 'ALARM') {
+              queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+              addToast({
+                type: 'warning',
+                title: 'Hardware / BMS Alarm',
+                message: msg.data?.message || 'New alarm reported',
+              });
+            }
+
+            window.dispatchEvent(new CustomEvent('sochiot:ws', { detail: msg }));
+          } catch {
+            // ignore non-json frames
+          }
+        };
+      } catch {
+        retryRef.current = setTimeout(connect, 4000);
+      }
+    };
+
+    connect();
+
+    return () => {
+      active = false;
+      if (retryRef.current) clearTimeout(retryRef.current);
+      wsRef.current?.close();
+    };
+  }, [queryClient, setWsConnected, setLastWsEventAt, addToast]);
+}

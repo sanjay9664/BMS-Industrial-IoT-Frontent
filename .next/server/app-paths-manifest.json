@@ -1,0 +1,8 @@
+{
+  "/hardware-models/page": "app/hardware-models/page.js",
+  "/clusters/[uuid]/health/page": "app/clusters/[uuid]/health/page.js",
+  "/hardware-models/[id]/page": "app/hardware-models/[id]/page.js",
+  "/templates/page": "app/templates/page.js",
+  "/templates/[id]/page": "app/templates/[id]/page.js",
+  "/dashboard/page": "app/dashboard/page.js"
+}
