@@ -2,7 +2,14 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { StatusBadge, StatCard, SyncStatusIndicator } from '@/components/ui/Primitives';
+import {
+  ProtocolTabs,
+  StatusBadge,
+  StatCard,
+  SyncStatusIndicator,
+  buildEnabledProtocolsList,
+  getSelectedCommsProtocol,
+} from '@/components/ui/Primitives';
 import { createClusterSchema, eventFieldSchema } from '@sochiot/shared';
 
 vi.mock('next/navigation', () => ({
@@ -56,5 +63,26 @@ describe('SochIoT UI Components & Schemas', () => {
       byteSize: 3,
     });
     expect(badField.success).toBe(false);
+  });
+
+  it('keeps only the selected protocol open in ProtocolTabs and disables the rest', () => {
+    const enabledProtocols = buildEnabledProtocolsList('MODBUS_TCP', true);
+    expect(enabledProtocols).toEqual(['MODBUS_TCP', 'ONBOARD_IO']);
+    expect(getSelectedCommsProtocol(enabledProtocols)).toBe('MODBUS_TCP');
+
+    render(
+      <ProtocolTabs
+        clusterUuid="aba9bae9-7e31-4f50-9c7a-7dca5ecf738b"
+        enabledProtocols={enabledProtocols}
+        activeProtocol="MODBUS_TCP"
+      />
+    );
+
+    const tcpLink = screen.getByRole('link', { name: /Modbus TCP/i });
+    expect(tcpLink).toHaveAttribute('href', '/clusters/aba9bae9-7e31-4f50-9c7a-7dca5ecf738b/comms/modbus-tcp');
+
+    expect(screen.getByRole('button', { name: /Modbus RTU/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /BACnet/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /OPC UA/i })).toBeDisabled();
   });
 });

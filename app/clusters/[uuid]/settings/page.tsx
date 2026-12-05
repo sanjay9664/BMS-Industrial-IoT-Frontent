@@ -8,19 +8,13 @@ import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { ClusterWorkspaceShell } from '@/components/cluster/ClusterWorkspaceShell';
 import {
+  CLUSTER_PROTOCOL_DROPDOWN_OPTIONS,
   ConfirmationModal,
   FormSection,
   SyncStatusIndicator,
+  buildEnabledProtocolsList,
+  getSelectedCommsProtocol,
 } from '@/components/ui/Primitives';
-
-const PROTOCOL_CHOICES = [
-  { key: 'MODBUS_RTU', label: 'Modbus RTU', route: 'modbus-rtu' },
-  { key: 'MODBUS_TCP', label: 'Modbus TCP', route: 'modbus-tcp' },
-  { key: 'BACNET_IP', label: 'BACnet/IP', route: 'bacnet' },
-  { key: 'BACNET_MSTP', label: 'BACnet MS/TP', route: 'bacnet' },
-  { key: 'OPC_UA', label: 'OPC UA', route: 'opcua' },
-  { key: 'ONBOARD_IO', label: 'On-Board / Expander I/O', route: null },
-];
 
 export default function ClusterSettingsPage() {
   const { uuid } = useParams<{ uuid: string }>();
@@ -113,13 +107,36 @@ export default function ClusterSettingsPage() {
     },
   });
 
-  const toggleProto = (key: string) => {
-    setForm((prev: any) => ({
-      ...prev,
-      enabledProtocols: prev.enabledProtocols.includes(key)
-        ? prev.enabledProtocols.filter((p: string) => p !== key)
-        : [...prev.enabledProtocols, key],
-    }));
+  const protocolMutation = useMutation({
+    mutationFn: (enabledProtocols: string[]) =>
+      apiFetch(`/clusters/${uuid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabledProtocols }),
+      }),
+    onSuccess: (_res, enabledProtocols) => {
+      queryClient.invalidateQueries({ queryKey: ['cluster', uuid] });
+      queryClient.invalidateQueries({ queryKey: ['clusters'] });
+      const activeOpt = CLUSTER_PROTOCOL_DROPDOWN_OPTIONS.find(
+        (o) => o.key === getSelectedCommsProtocol(enabledProtocols)
+      );
+      addToast({
+        type: 'success',
+        title: 'Communication Protocol Updated',
+        message: `${activeOpt?.label || 'Protocol'} is now active in Communications.`,
+      });
+    },
+    onError: (err: any) =>
+      addToast({ type: 'error', title: 'Protocol Update Failed', message: err.message }),
+  });
+
+  const handleProtocolSelect = (nextProtocol: string) => {
+    setForm((prev: any) => {
+      const nextProtocols = buildEnabledProtocolsList(nextProtocol, Boolean(prev.enableOnboardIo));
+      if (cluster?.status !== 'PENDING_APPROVAL') {
+        protocolMutation.mutate(nextProtocols);
+      }
+      return { ...prev, enabledProtocols: nextProtocols };
+    });
   };
 
   if (!form || !cluster) return <ClusterWorkspaceShell uuid={uuid}><div /></ClusterWorkspaceShell>;
@@ -243,27 +260,44 @@ export default function ClusterSettingsPage() {
           )}
         </div>
 
-        <label className="form-label fw-medium">Enabled Communication Protocols</label>
-        <div className="d-flex flex-wrap gap-2">
-          {PROTOCOL_CHOICES.map((p) => {
-            const active = form.enabledProtocols.includes(p.key);
-            return (
-              <div key={p.key} className="d-inline-flex align-items-center border rounded-3 px-2 py-1 gap-2 bg-light">
-                <button
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-sochiot-primary' : 'btn-sochiot-outline'}`}
-                  onClick={() => toggleProto(p.key)}
+        <div className="row g-3 align-items-end">
+          <div className="col-md-6">
+            <label htmlFor="enabled-protocol-select" className="form-label fw-medium">
+              Enabled Communication Protocols
+            </label>
+            <select
+              id="enabled-protocol-select"
+              className="form-select"
+              value={getSelectedCommsProtocol(form.enabledProtocols)}
+              disabled={protocolMutation.isPending}
+              onChange={(e) => handleProtocolSelect(e.target.value)}
+            >
+              {CLUSTER_PROTOCOL_DROPDOWN_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <div className="form-text" style={{ fontSize: 12 }}>
+              Only the protocol selected here will stay open in Communications; all others will be disabled.
+            </div>
+          </div>
+          <div className="col-md-6 pb-md-4">
+            {(() => {
+              const selectedKey = getSelectedCommsProtocol(form.enabledProtocols);
+              const selectedOpt = CLUSTER_PROTOCOL_DROPDOWN_OPTIONS.find((o) => o.key === selectedKey);
+              if (!selectedOpt?.route) return null;
+              return (
+                <Link
+                  href={`/clusters/${uuid}/comms/${selectedOpt.route}`}
+                  className="btn btn-sm btn-sochiot-outline"
                 >
-                  {p.label}
-                </button>
-                {active && p.route && (
-                  <Link href={`/clusters/${uuid}/comms/${p.route}`} className="text-decoration-none" style={{ fontSize: 12 }}>
-                    Configure →
-                  </Link>
-                )}
-              </div>
-            );
-          })}
+                  <i className="bi bi-sliders me-1" />
+                  Configure {selectedOpt.label.split(' (')[0]} →
+                </Link>
+              );
+            })()}
+          </div>
         </div>
       </FormSection>
 
@@ -326,7 +360,15 @@ export default function ClusterSettingsPage() {
               className="form-check-input"
               type="checkbox"
               checked={form.enableOnboardIo}
-              onChange={(e) => setForm({ ...form, enableOnboardIo: e.target.checked })}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                const currentProto = getSelectedCommsProtocol(form.enabledProtocols);
+                setForm({
+                  ...form,
+                  enableOnboardIo: checked,
+                  enabledProtocols: buildEnabledProtocolsList(currentProto, checked),
+                });
+              }}
             />
             <label className="form-check-label">Enable On-Board & Expander I/O</label>
           </div>

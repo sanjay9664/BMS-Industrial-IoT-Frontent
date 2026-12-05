@@ -11,6 +11,7 @@ import {
   FormSection,
   ProtocolTabs,
   StatusBadge,
+  isCommsProtocolEnabled,
 } from '@/components/ui/Primitives';
 
 const BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
@@ -91,6 +92,7 @@ export default function ModbusRtuPage() {
 
   const uartPorts = rtuData?.hardwareUartPorts || [];
   const activePort = uartPorts.find((p: any) => p.alias === cfg.hwUartRef) || uartPorts[0];
+  const isProtocolEnabled = isCommsProtocolEnabled(cluster?.enabledProtocols, 'MODBUS_RTU');
 
   return (
     <ClusterWorkspaceShell uuid={uuid}>
@@ -100,6 +102,7 @@ export default function ModbusRtuPage() {
         activeProtocol="MODBUS_RTU"
       />
 
+      <fieldset disabled={Boolean(cluster) && !isProtocolEnabled} style={{ opacity: cluster && !isProtocolEnabled ? 0.55 : 1 }}>
       <FormSection
         title="RS485 Serial Port & Framing Configuration"
         description="GPIO RX/TX/DE-RE pins are dynamically inherited from the Cluster's Hardware Model"
@@ -329,6 +332,7 @@ export default function ModbusRtuPage() {
           </div>
         )}
       </ConfigurationDrawer>
+      </fieldset>
     </ClusterWorkspaceShell>
   );
 }

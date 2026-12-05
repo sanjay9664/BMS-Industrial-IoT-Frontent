@@ -6,15 +6,11 @@ import { usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
-  AlertOctagon,
   Clock,
   Cpu,
   FileCode2,
   LayoutDashboard,
-  Lock,
-  LogIn,
   LogOut,
-  Mail,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,6 +21,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { LoginPage } from '@/components/auth/LoginPage';
 import { apiFetch, getStoredToken, setStoredToken } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { useRealtimeWebSocket } from '@/hooks/useWebSocket';
@@ -241,6 +238,7 @@ export function AppHeader() {
               className="btn btn-sm btn-sochiot-outline py-1 px-2"
               onClick={() => {
                 setStoredToken(null);
+                queryClient.clear();
                 setUser(null);
               }}
               title="Sign Out"
@@ -327,108 +325,6 @@ function GlobalPinMapDrawer() {
   );
 }
 
-function LoginView() {
-  const setUser = useUiStore((s) => s.setUser);
-  const [email, setEmail] = useState('admin@sochiot.com');
-  const [password, setPassword] = useState('SochIoT@2026!');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<{ token: string; user: any }>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-      setStoredToken(res.token);
-      setUser(res.user);
-    } catch (err: any) {
-      setError(err?.message || 'Sign in failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div
-      className="min-vh-100 d-flex align-items-center justify-content-center p-3"
-      style={{ backgroundColor: 'var(--sochiot-navy)' }}
-    >
-      <div className="sochiot-card" style={{ width: '100%', maxWidth: 430, padding: 28 }}>
-        <div className="d-flex align-items-center gap-3 mb-4">
-          <div
-            className="d-flex align-items-center justify-content-center rounded-3"
-            style={{
-              width: 42,
-              height: 42,
-              backgroundColor: 'var(--sochiot-blue)',
-              color: '#fff',
-            }}
-          >
-            <Server size={20} />
-          </div>
-          <div>
-            <h1 className="h5 mb-0 fw-bold" style={{ color: 'var(--sochiot-navy)' }}>
-              SochIoT BMS Platform
-            </h1>
-            <div className="text-label-xs">Enterprise Control Room Sign In</div>
-          </div>
-        </div>
-
-        {error && (
-          <div className="alert alert-danger d-flex align-items-center gap-2 py-2" style={{ fontSize: 12.5 }}>
-            <AlertOctagon size={16} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div className="mb-3">
-            <label className="form-label fw-medium">Email</label>
-            <div className="input-group">
-              <span className="input-group-text bg-white text-secondary">
-                <Mail size={15} />
-              </span>
-              <input
-                type="email"
-                className="form-control"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-          <div className="mb-4">
-            <label className="form-label fw-medium">Password</label>
-            <div className="input-group">
-              <span className="input-group-text bg-white text-secondary">
-                <Lock size={15} />
-              </span>
-              <input
-                type="password"
-                className="form-control"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-          <button type="submit" className="btn btn-sochiot-primary w-100 py-2" disabled={loading}>
-            <LogIn size={16} />
-            <span>{loading ? 'Signing in...' : 'Sign In'}</span>
-          </button>
-        </form>
-        <div className="text-label-xs mt-3 text-center pt-2 border-top" style={{ borderColor: 'var(--sochiot-border)' }}>
-          Development Seed: <code>admin@sochiot.com</code> / <code>SochIoT@2026!</code>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
@@ -460,7 +356,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) return <LoginView />;
+  if (!user) return <LoginPage />;
 
   return (
     <div className="sochiot-shell">

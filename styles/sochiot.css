@@ -466,3 +466,138 @@ svg.lucide {
   border-color: var(--sochiot-blue);
   box-shadow: 0 0 0 3px rgba(6, 159, 240, 0.14);
 }
+
+/* Login Page & Telemetry Animations */
+@keyframes sochiotCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sochiotPacketFlow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes sochiotPulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes sochiotFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.sochiot-login-card {
+  animation: sochiotCardEnter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sochiot-telemetry-line {
+  stroke-dasharray: 6 6;
+  animation: sochiotPacketFlow 1.6s linear infinite;
+}
+
+.sochiot-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sochiotPulseRing 2.2s ease-out infinite;
+}
+
+.sochiot-float-badge {
+  animation: sochiotFloat 3.6s ease-in-out infinite;
+}
+
+.sochiot-feature-pill {
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.sochiot-feature-pill:hover {
+  transform: translateY(-2px);
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(6, 199, 245, 0.35) !important;
+}
+
+.sochiot-login-brand-panel {
+  background-color: var(--sochiot-navy);
+  background-image:
+    radial-gradient(circle at 18% 18%, rgba(6, 159, 240, 0.22), transparent 46%),
+    radial-gradient(circle at 82% 72%, rgba(6, 199, 245, 0.12), transparent 44%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 26px 26px, 26px 26px;
+}
+
+.sochiot-login-input-group {
+  border: 1px solid var(--sochiot-border);
+  border-radius: 10px;
+  background-color: #ffffff;
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sochiot-login-input-group:focus-within {
+  border-color: var(--sochiot-blue);
+  box-shadow: 0 0 0 3px rgba(6, 159, 240, 0.14);
+}
+
+.sochiot-login-input-group .form-control,
+.sochiot-login-input-group .input-group-text,
+.sochiot-login-input-group .btn {
+  border: 0 !important;
+  box-shadow: none !important;
+  min-height: 44px;
+  background-color: transparent;
+}
+
+.sochiot-login-submit {
+  background: linear-gradient(135deg, #069ff0 0%, #087cc1 100%);
+  border: 1px solid #087cc1;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 10px;
+  min-height: 44px;
+  box-shadow: 0 6px 18px rgba(6, 159, 240, 0.28);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.sochiot-login-submit:hover:not(:disabled) {
+  color: #ffffff;
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(6, 159, 240, 0.34);
+}
+
+.sochiot-login-submit:disabled {
+  opacity: 0.72;
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sochiot-login-card,
+  .sochiot-telemetry-line,
+  .sochiot-pulse-ring,
+  .sochiot-float-badge {
+    animation: none;
+  }
+}

@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MCU_FAMILIES } from '@sochiot/shared';
+import { MCU_DEFINITIONS, MCU_FAMILIES } from '@sochiot/shared';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -14,6 +15,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export default function HardwareModelsPage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
   const [showCreate, setShowCreate] = useState(false);
@@ -37,11 +39,14 @@ export default function HardwareModelsPage() {
 
   const createMutation = useMutation({
     mutationFn: () => apiFetch('/hardware-models', { method: 'POST', body: JSON.stringify(form) }),
-    onSuccess: () => {
+    onSuccess: (created: any) => {
       queryClient.invalidateQueries({ queryKey: ['hardware-models'] });
       setShowCreate(false);
       setForm({ name: '', modelCode: '', mcuFamily: 'ESP32-WROOM-32', pcbRevision: 'Rev 1.0', description: '' });
-      addToast({ type: 'success', title: 'Hardware Model Created' });
+      addToast({ type: 'success', title: 'Hardware Model Created', message: 'Opening Pin & Interface Settings...' });
+      if (created?.id) {
+        router.push(`/hardware-models/${created.id}`);
+      }
     },
     onError: (err: any) => addToast({ type: 'error', title: 'Create Failed', message: err.message }),
   });
@@ -187,7 +192,9 @@ export default function HardwareModelsPage() {
                       onChange={(e) => setForm({ ...form, mcuFamily: e.target.value })}
                     >
                       {MCU_FAMILIES.map((f) => (
-                        <option key={f} value={f}>{f}</option>
+                        <option key={f} value={f}>
+                          {MCU_DEFINITIONS[f]?.displayName || f}
+                        </option>
                       ))}
                     </select>
                   </div>

@@ -8,6 +8,7 @@ import {
   buildHwPinMapPayload,
   DIRECTION_MODES,
   I2cExpanderConfig,
+  MCU_DEFINITIONS,
   McuFamily,
   PIN_DATA_TYPES,
   PinMappingRow,
@@ -299,6 +300,77 @@ export default function HardwareModelStudioPage() {
           </div>
         </div>
       </div>
+
+      {/* Hardware Architecture & Specifications (when defined for SoC/Gateway, e.g. Linux Gateway) */}
+      {(() => {
+        const mcuDef = MCU_DEFINITIONS[model.mcuFamily as McuFamily];
+        if (!mcuDef?.specs) return null;
+        const specs = mcuDef.specs;
+        return (
+          <div className="sochiot-card mb-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h6 className="section-heading mb-0">
+                  <i className="bi bi-hdd-rack me-2 text-primary" />
+                  {mcuDef.displayName} — Architecture &amp; Interfaces
+                </h6>
+                <div className="text-label-xs mt-1">
+                  Embedded Linux / Industrial IoT Gateway Hardware Profile
+                </div>
+              </div>
+              {specs.referenceUrl && (
+                <a
+                  href={specs.referenceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-sm btn-sochiot-outline"
+                >
+                  <i className="bi bi-box-arrow-up-right me-1" />
+                  Datasheet / Reference
+                </a>
+              )}
+            </div>
+            <div className="row g-3" style={{ fontSize: 12.5 }}>
+              <div className="col-md-4">
+                <div className="text-label-xs text-uppercase mb-1">SoC / Processor</div>
+                <div className="fw-semibold">{specs.soc}</div>
+              </div>
+              <div className="col-md-4">
+                <div className="text-label-xs text-uppercase mb-1">Operating System</div>
+                <div className="fw-semibold">{specs.os}</div>
+              </div>
+              <div className="col-md-4">
+                <div className="text-label-xs text-uppercase mb-1">Memory &amp; Storage</div>
+                <div className="fw-semibold">{specs.memory} · {specs.storage}</div>
+              </div>
+              <div className="col-md-4">
+                <div className="text-label-xs text-uppercase mb-1">Power &amp; Enclosure</div>
+                <div className="fw-semibold">{specs.powerInput}</div>
+              </div>
+              <div className="col-md-4">
+                <div className="text-label-xs text-uppercase mb-1">Connectivity &amp; Ports</div>
+                <div className="d-flex flex-wrap gap-1">
+                  {specs.connectivity.map((c) => (
+                    <span key={c} className="badge bg-light text-dark border" style={{ fontSize: 11 }}>
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="col-md-4">
+                <div className="text-label-xs text-uppercase mb-1">Supported Protocols</div>
+                <div className="d-flex flex-wrap gap-1">
+                  {specs.protocols.map((p) => (
+                    <span key={p} className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle" style={{ fontSize: 11 }}>
+                      {p}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Live Validation Guardrails Banner */}
       {(validation.errors.length > 0 || validation.warnings.length > 0) && (

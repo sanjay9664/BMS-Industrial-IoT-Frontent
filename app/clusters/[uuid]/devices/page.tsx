@@ -74,23 +74,52 @@ export default function ClusterDevicesPage() {
 
   const selectedTemplate = templates.find((t: any) => t.id === form.templateId);
 
+  const getTemplatesForMode = (mode: 'NATIVE' | 'LAN_BMS' | 'THIRD_PARTY') => {
+    if (mode === 'NATIVE') {
+      return templates.filter((t: any) => ['MODBUS_RTU', 'ONBOARD_IO'].includes(t.protocol));
+    }
+    if (mode === 'LAN_BMS') {
+      return templates.filter((t: any) =>
+        ['MODBUS_TCP', 'BACNET_IP', 'BACNET_MSTP', 'OPC_UA'].includes(t.protocol)
+      );
+    }
+    const tp = templates.filter((t: any) => t.protocol === 'THIRD_PARTY');
+    return tp.length > 0 ? tp : templates;
+  };
+
+  const modeTemplates = getTemplatesForMode(form.onboardingMode);
+
+  const handleModeChange = (nextMode: 'NATIVE' | 'LAN_BMS' | 'THIRD_PARTY') => {
+    const allowed = getTemplatesForMode(nextMode);
+    const keepTemplate = allowed.some((t: any) => t.id === form.templateId);
+    setForm((prev) => ({
+      ...prev,
+      onboardingMode: nextMode,
+      templateId: keepTemplate ? prev.templateId : '',
+    }));
+  };
+
   const createMutation = useMutation({
     mutationFn: () => {
       const proto = selectedTemplate?.protocol || 'MODBUS_RTU';
       let protocolBinding: any = {};
-      if (proto === 'MODBUS_RTU') {
-        protocolBinding = { port: 'RS485_1', slaveId: Number(form.slaveId) };
-      } else if (proto === 'MODBUS_TCP') {
-        protocolBinding = {
-          targetId: form.tcpTargetId || undefined,
-          hostIp: form.tcpIp,
-          port: Number(form.tcpPort),
-          unitId: Number(form.tcpUnitId),
-        };
-      } else if (proto.startsWith('BACNET')) {
-        protocolBinding = { deviceInstance: Number(form.bacnetInstance), ip: form.bacnetIp };
-      } else if (proto === 'OPC_UA') {
-        protocolBinding = { endpointId: form.opcuaEndpointId, nodePrefix: form.opcuaNodePrefix };
+      if (form.onboardingMode === 'NATIVE') {
+        if (proto === 'MODBUS_RTU') {
+          protocolBinding = { port: 'RS485_1', slaveId: Number(form.slaveId) };
+        }
+      } else if (form.onboardingMode === 'LAN_BMS') {
+        if (proto === 'MODBUS_TCP') {
+          protocolBinding = {
+            targetId: form.tcpTargetId || undefined,
+            hostIp: form.tcpIp,
+            port: Number(form.tcpPort),
+            unitId: Number(form.tcpUnitId),
+          };
+        } else if (proto.startsWith('BACNET')) {
+          protocolBinding = { deviceInstance: Number(form.bacnetInstance), ip: form.bacnetIp };
+        } else if (proto === 'OPC_UA') {
+          protocolBinding = { endpointId: form.opcuaEndpointId, nodePrefix: form.opcuaNodePrefix };
+        }
       }
 
       return apiFetch(`/clusters/${uuid}/devices`, {
@@ -100,7 +129,7 @@ export default function ClusterDevicesPage() {
           name: form.name,
           templateId: form.templateId,
           saveIntervalOverrideSec: form.saveIntervalOverrideSec ? Number(form.saveIntervalOverrideSec) : null,
-          hwId: form.hwId || undefined,
+          hwId: form.onboardingMode === 'NATIVE' ? form.hwId || undefined : undefined,
           protocolBinding,
           payloadFormat: form.payloadFormat,
           mappings: form.mappings,
@@ -282,7 +311,7 @@ export default function ClusterDevicesPage() {
               <div key={card.key} className="col-4">
                 <div
                   role="button"
-                  onClick={() => setForm({ ...form, onboardingMode: card.key as any })}
+                  onClick={() => handleModeChange(card.key as any)}
                   className={`p-2 rounded-3 border h-100 ${active ? 'border-primary bg-primary-subtle' : 'bg-white'}`}
                 >
                   <i className={`bi ${card.icon} text-primary`} />
@@ -294,216 +323,331 @@ export default function ClusterDevicesPage() {
           })}
         </div>
 
-        <div className="mb-3">
-          <label className="form-label fw-medium">Device Name *</label>
-          <input
-            className="form-control"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="e.g., Chiller Energy Meter 01"
-          />
-        </div>
+        {/* Mode-Specific Settings (No shared common block across modes) */}
+        {form.onboardingMode === 'NATIVE' && (
+          <div key="NATIVE" className="border rounded-3 p-3 bg-light">
+            <h6 className="fw-bold mb-3">
+              <i className="bi bi-cpu me-2 text-primary" />
+              2. Native Sub-Device Settings (Modbus RTU / On-Board I/O)
+            </h6>
 
-        <div className="row g-2 mb-3">
-          <div className="col-8">
-            <label className="form-label fw-medium">Device Template *</label>
-            <select
-              className="form-select"
-              value={form.templateId}
-              onChange={(e) => setForm({ ...form, templateId: e.target.value })}
-            >
-              <option value="">Select Template...</option>
-              {templates.map((t: any) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.protocol})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="col-4">
-            <label className="form-label fw-medium">Save Interval (s)</label>
-            <input
-              type="number"
-              className="form-control"
-              value={form.saveIntervalOverrideSec}
-              onChange={(e) => setForm({ ...form, saveIntervalOverrideSec: e.target.value })}
-              placeholder="Default"
-            />
-          </div>
-        </div>
+            <div className="mb-3">
+              <label className="form-label fw-medium">Native Device Name *</label>
+              <input
+                className="form-control bg-white"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g., Chiller Energy Meter 01"
+              />
+            </div>
 
-        {/* Conditional Protocol Addressing */}
-        {selectedTemplate?.protocol === 'MODBUS_RTU' && (
-          <div className="border rounded-3 p-3 mb-3 bg-light">
-            <h6 className="fw-bold mb-2">Modbus RTU Addressing</h6>
-            <div className="row g-2">
-              <div className="col-5">
-                <label className="text-label-xs">Slave ID (1–247)</label>
+            <div className="row g-2 mb-3">
+              <div className="col-8">
+                <label className="form-label fw-medium">RS485 / On-Board Template *</label>
+                <select
+                  className="form-select bg-white"
+                  value={form.templateId}
+                  onChange={(e) => setForm({ ...form, templateId: e.target.value })}
+                >
+                  <option value="">Select Native Template...</option>
+                  {modeTemplates.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.protocol})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-4">
+                <label className="form-label fw-medium">Save Interval (s)</label>
                 <input
                   type="number"
-                  min={1}
-                  max={247}
-                  className="form-control form-control-sm"
-                  value={form.slaveId}
-                  onChange={(e) => {
-                    const sid = Number(e.target.value);
-                    setForm({
-                      ...form,
-                      slaveId: sid,
-                      hwId: `${cluster?.hwId || ''}${sid}`,
-                    });
-                  }}
+                  className="form-control bg-white"
+                  value={form.saveIntervalOverrideSec}
+                  onChange={(e) => setForm({ ...form, saveIntervalOverrideSec: e.target.value })}
+                  placeholder="Default"
                 />
               </div>
-              <div className="col-7">
-                <label className="text-label-xs">Auto-Generated hwId</label>
+            </div>
+
+            {selectedTemplate?.protocol === 'ONBOARD_IO' ? (
+              <div className="border rounded-3 p-2 bg-white text-secondary" style={{ fontSize: 12 }}>
+                <i className="bi bi-diagram-2 me-1 text-primary" />
+                Bound directly to the Cluster&apos;s On-Board GPIO &amp; I2C Expander channels.
+              </div>
+            ) : (
+              <div className="border rounded-3 p-3 bg-white">
+                <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>Modbus RTU Bus Addressing</h6>
+                <div className="row g-2">
+                  <div className="col-5">
+                    <label className="text-label-xs">Slave ID (1–247)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={247}
+                      className="form-control form-control-sm"
+                      value={form.slaveId}
+                      onChange={(e) => {
+                        const sid = Number(e.target.value);
+                        setForm({
+                          ...form,
+                          slaveId: sid,
+                          hwId: `${cluster?.hwId || ''}${sid}`,
+                        });
+                      }}
+                    />
+                  </div>
+                  <div className="col-7">
+                    <label className="text-label-xs">Auto-Generated hwId</label>
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      value={form.hwId || `${cluster?.hwId || ''}${form.slaveId}`}
+                      onChange={(e) => setForm({ ...form, hwId: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {form.onboardingMode === 'LAN_BMS' && (
+          <div key="LAN_BMS" className="border rounded-3 p-3 bg-light">
+            <h6 className="fw-bold mb-3">
+              <i className="bi bi-ethernet me-2 text-primary" />
+              2. LAN / BMS Protocol Settings (Modbus TCP / BACnet / OPC UA)
+            </h6>
+
+            <div className="mb-3">
+              <label className="form-label fw-medium">LAN Endpoint Name *</label>
+              <input
+                className="form-control bg-white"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g., AHU-01 BACnet Controller"
+              />
+            </div>
+
+            <div className="row g-2 mb-3">
+              <div className="col-8">
+                <label className="form-label fw-medium">LAN / BMS Template *</label>
+                <select
+                  className="form-select bg-white"
+                  value={form.templateId}
+                  onChange={(e) => setForm({ ...form, templateId: e.target.value })}
+                >
+                  <option value="">Select LAN Protocol Template...</option>
+                  {modeTemplates.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.protocol})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-4">
+                <label className="form-label fw-medium">Poll Interval (s)</label>
                 <input
-                  className="form-control form-control-sm font-monospace"
-                  value={form.hwId || `${cluster?.hwId || ''}${form.slaveId}`}
-                  onChange={(e) => setForm({ ...form, hwId: e.target.value })}
+                  type="number"
+                  className="form-control bg-white"
+                  value={form.saveIntervalOverrideSec}
+                  onChange={(e) => setForm({ ...form, saveIntervalOverrideSec: e.target.value })}
+                  placeholder="Default"
                 />
               </div>
             </div>
-          </div>
-        )}
 
-        {selectedTemplate?.protocol === 'MODBUS_TCP' && (
-          <div className="border rounded-3 p-3 mb-3 bg-light">
-            <h6 className="fw-bold mb-2">Modbus TCP Target Binding</h6>
-            <div className="mb-2">
-              <label className="text-label-xs">Saved TCP Target (from Screen 12)</label>
-              <select
-                className="form-select form-select-sm"
-                value={form.tcpTargetId}
-                onChange={(e) => {
-                  const t = tcpTargets.find((x: any) => x.id === e.target.value);
-                  setForm({
-                    ...form,
-                    tcpTargetId: e.target.value,
-                    tcpIp: t?.hostIp || form.tcpIp,
-                    tcpPort: t?.tcpPort || 502,
-                    tcpUnitId: t?.unitId || 1,
-                  });
-                }}
-              >
-                <option value="">Custom IP / Port</option>
-                {tcpTargets.map((t: any) => (
-                  <option key={t.id} value={t.id}>{t.targetName} ({t.hostIp}:{t.tcpPort})</option>
-                ))}
-              </select>
-            </div>
-            <div className="row g-2">
-              <div className="col-6">
-                <label className="text-label-xs">IP Address</label>
-                <input className="form-control form-control-sm" value={form.tcpIp} onChange={(e) => setForm({ ...form, tcpIp: e.target.value })} />
+            {!selectedTemplate && (
+              <div className="border rounded-3 p-2 bg-white text-secondary" style={{ fontSize: 12 }}>
+                Select a Modbus TCP, BACnet, or OPC UA template above to configure network IP, Port, Instance, or Endpoint Node Prefix.
               </div>
-              <div className="col-3">
-                <label className="text-label-xs">Port</label>
-                <input type="number" className="form-control form-control-sm" value={form.tcpPort} onChange={(e) => setForm({ ...form, tcpPort: Number(e.target.value) })} />
-              </div>
-              <div className="col-3">
-                <label className="text-label-xs">Unit ID</label>
-                <input type="number" className="form-control form-control-sm" value={form.tcpUnitId} onChange={(e) => setForm({ ...form, tcpUnitId: Number(e.target.value) })} />
-              </div>
-            </div>
-          </div>
-        )}
+            )}
 
-        {selectedTemplate?.protocol?.startsWith('BACNET') && (
-          <div className="border rounded-3 p-3 mb-3 bg-light">
-            <h6 className="fw-bold mb-2">BACnet Device Binding</h6>
-            <div className="row g-2">
-              <div className="col-6">
-                <label className="text-label-xs">Device Instance</label>
-                <input type="number" className="form-control form-control-sm" value={form.bacnetInstance} onChange={(e) => setForm({ ...form, bacnetInstance: Number(e.target.value) })} />
+            {selectedTemplate?.protocol === 'MODBUS_TCP' && (
+              <div className="border rounded-3 p-3 bg-white">
+                <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>Modbus TCP Target Binding</h6>
+                <div className="mb-2">
+                  <label className="text-label-xs">Saved TCP Target</label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={form.tcpTargetId}
+                    onChange={(e) => {
+                      const t = tcpTargets.find((x: any) => x.id === e.target.value);
+                      setForm({
+                        ...form,
+                        tcpTargetId: e.target.value,
+                        tcpIp: t?.hostIp || form.tcpIp,
+                        tcpPort: t?.tcpPort || 502,
+                        tcpUnitId: t?.unitId || 1,
+                      });
+                    }}
+                  >
+                    <option value="">Custom IP / Port</option>
+                    {tcpTargets.map((t: any) => (
+                      <option key={t.id} value={t.id}>{t.targetName} ({t.hostIp}:{t.tcpPort})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <label className="text-label-xs">IP Address</label>
+                    <input className="form-control form-control-sm" value={form.tcpIp} onChange={(e) => setForm({ ...form, tcpIp: e.target.value })} />
+                  </div>
+                  <div className="col-3">
+                    <label className="text-label-xs">Port</label>
+                    <input type="number" className="form-control form-control-sm" value={form.tcpPort} onChange={(e) => setForm({ ...form, tcpPort: Number(e.target.value) })} />
+                  </div>
+                  <div className="col-3">
+                    <label className="text-label-xs">Unit ID</label>
+                    <input type="number" className="form-control form-control-sm" value={form.tcpUnitId} onChange={(e) => setForm({ ...form, tcpUnitId: Number(e.target.value) })} />
+                  </div>
+                </div>
               </div>
-              <div className="col-6">
-                <label className="text-label-xs">IP / MAC</label>
-                <input className="form-control form-control-sm" value={form.bacnetIp} onChange={(e) => setForm({ ...form, bacnetIp: e.target.value })} />
-              </div>
-            </div>
-          </div>
-        )}
+            )}
 
-        {selectedTemplate?.protocol === 'OPC_UA' && (
-          <div className="border rounded-3 p-3 mb-3 bg-light">
-            <h6 className="fw-bold mb-2">OPC UA Endpoint Binding</h6>
-            <div className="mb-2">
-              <label className="text-label-xs">Server Endpoint (from Screen 14)</label>
-              <select className="form-select form-select-sm" value={form.opcuaEndpointId} onChange={(e) => setForm({ ...form, opcuaEndpointId: e.target.value })}>
-                <option value="">Select Endpoint...</option>
-                {opcuaEndpoints.map((ep: any) => (
-                  <option key={ep.id} value={ep.id}>{ep.profileName} ({ep.endpointUrl})</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-label-xs">Node Prefix</label>
-              <input className="form-control form-control-sm font-monospace" value={form.opcuaNodePrefix} onChange={(e) => setForm({ ...form, opcuaNodePrefix: e.target.value })} />
-            </div>
+            {selectedTemplate?.protocol?.startsWith('BACNET') && (
+              <div className="border rounded-3 p-3 bg-white">
+                <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>BACnet Device Binding</h6>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <label className="text-label-xs">Device Instance</label>
+                    <input type="number" className="form-control form-control-sm" value={form.bacnetInstance} onChange={(e) => setForm({ ...form, bacnetInstance: Number(e.target.value) })} />
+                  </div>
+                  <div className="col-6">
+                    <label className="text-label-xs">IP / MAC</label>
+                    <input className="form-control form-control-sm" value={form.bacnetIp} onChange={(e) => setForm({ ...form, bacnetIp: e.target.value })} />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {selectedTemplate?.protocol === 'OPC_UA' && (
+              <div className="border rounded-3 p-3 bg-white">
+                <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>OPC UA Endpoint Binding</h6>
+                <div className="mb-2">
+                  <label className="text-label-xs">Server Endpoint</label>
+                  <select className="form-select form-select-sm" value={form.opcuaEndpointId} onChange={(e) => setForm({ ...form, opcuaEndpointId: e.target.value })}>
+                    <option value="">Select Endpoint...</option>
+                    {opcuaEndpoints.map((ep: any) => (
+                      <option key={ep.id} value={ep.id}>{ep.profileName} ({ep.endpointUrl})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-label-xs">Node Prefix</label>
+                  <input className="form-control form-control-sm font-monospace" value={form.opcuaNodePrefix} onChange={(e) => setForm({ ...form, opcuaNodePrefix: e.target.value })} />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
         {form.onboardingMode === 'THIRD_PARTY' && (
-          <div className="border rounded-3 p-3 bg-light">
-            <h6 className="fw-bold mb-2">Third-Party MQTT Ingestion Mapping</h6>
-            <div className="mb-2">
-              <label className="text-label-xs">Payload Format</label>
-              <select className="form-select form-select-sm" value={form.payloadFormat} onChange={(e) => setForm({ ...form, payloadFormat: e.target.value as any })}>
-                <option value="JSON">JSON</option>
-                <option value="HEX">Hex / Binary</option>
-                <option value="CSV">CSV</option>
-              </select>
+          <div key="THIRD_PARTY" className="border rounded-3 p-3 bg-light">
+            <h6 className="fw-bold mb-3">
+              <i className="bi bi-broadcast me-2 text-primary" />
+              2. Third-Party MQTT Settings (Direct JSON / Hex / CSV)
+            </h6>
+
+            <div className="mb-3">
+              <label className="form-label fw-medium">MQTT Publisher Device Name *</label>
+              <input
+                className="form-control bg-white"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g., Roof Solar Inverter MQTT"
+              />
             </div>
-            {form.mappings.map((m, idx) => (
-              <div key={idx} className="row g-1 mb-1">
-                <div className="col-5">
-                  <input
-                    className="form-control form-control-sm font-monospace"
-                    value={m.incomingPath}
-                    onChange={(e) => {
-                      const next = [...form.mappings];
-                      next[idx] = { ...m, incomingPath: e.target.value };
-                      setForm({ ...form, mappings: next });
-                    }}
-                    placeholder="$.telemetry.v_r"
-                  />
-                </div>
-                <div className="col-5">
-                  <input
-                    className="form-control form-control-sm font-monospace"
-                    value={m.templateFieldName}
-                    onChange={(e) => {
-                      const next = [...form.mappings];
-                      next[idx] = { ...m, templateFieldName: e.target.value };
-                      setForm({ ...form, mappings: next });
-                    }}
-                    placeholder="voltage_r"
-                  />
-                </div>
-                <div className="col-2">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-danger w-100"
-                    onClick={() => setForm({ ...form, mappings: form.mappings.filter((_, i) => i !== idx) })}
-                  >
-                    ×
-                  </button>
-                </div>
+
+            <div className="row g-2 mb-3">
+              <div className="col-8">
+                <label className="form-label fw-medium">Target Telemetry Schema Template *</label>
+                <select
+                  className="form-select bg-white"
+                  value={form.templateId}
+                  onChange={(e) => setForm({ ...form, templateId: e.target.value })}
+                >
+                  <option value="">Select Target Schema Template...</option>
+                  {modeTemplates.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.protocol})
+                    </option>
+                  ))}
+                </select>
               </div>
-            ))}
-            <button
-              type="button"
-              className="btn btn-sm btn-sochiot-outline mt-1"
-              onClick={() =>
-                setForm({
-                  ...form,
-                  mappings: [...form.mappings, { incomingPath: '', templateFieldName: '', mappingType: 'JSONPATH' }],
-                })
-              }
-            >
-              + Add Mapping Row
-            </button>
+              <div className="col-4">
+                <label className="form-label fw-medium">Retention Interval (s)</label>
+                <input
+                  type="number"
+                  className="form-control bg-white"
+                  value={form.saveIntervalOverrideSec}
+                  onChange={(e) => setForm({ ...form, saveIntervalOverrideSec: e.target.value })}
+                  placeholder="Default"
+                />
+              </div>
+            </div>
+
+            <div className="border rounded-3 p-3 bg-white">
+              <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>MQTT Payload Ingestion Mapping</h6>
+              <div className="mb-2">
+                <label className="text-label-xs">Payload Format</label>
+                <select className="form-select form-select-sm" value={form.payloadFormat} onChange={(e) => setForm({ ...form, payloadFormat: e.target.value as any })}>
+                  <option value="JSON">JSON</option>
+                  <option value="HEX">Hex / Binary</option>
+                  <option value="CSV">CSV</option>
+                </select>
+              </div>
+              {form.mappings.map((m, idx) => (
+                <div key={idx} className="row g-1 mb-1">
+                  <div className="col-5">
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      value={m.incomingPath}
+                      onChange={(e) => {
+                        const next = [...form.mappings];
+                        next[idx] = { ...m, incomingPath: e.target.value };
+                        setForm({ ...form, mappings: next });
+                      }}
+                      placeholder="$.telemetry.v_r"
+                    />
+                  </div>
+                  <div className="col-5">
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      value={m.templateFieldName}
+                      onChange={(e) => {
+                        const next = [...form.mappings];
+                        next[idx] = { ...m, templateFieldName: e.target.value };
+                        setForm({ ...form, mappings: next });
+                      }}
+                      placeholder="voltage_r"
+                    />
+                  </div>
+                  <div className="col-2">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger w-100"
+                      onClick={() => setForm({ ...form, mappings: form.mappings.filter((_, i) => i !== idx) })}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn btn-sm btn-sochiot-outline mt-1"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    mappings: [...form.mappings, { incomingPath: '', templateFieldName: '', mappingType: 'JSONPATH' }],
+                  })
+                }
+              >
+                + Add Mapping Row
+              </button>
+              <div className="text-label-xs mt-2">
+                A dedicated MQTT username (`deviceUuid`), topic, and one-time broker password will be issued upon creation.
+              </div>
+            </div>
           </div>
         )}
       </ConfigurationDrawer>

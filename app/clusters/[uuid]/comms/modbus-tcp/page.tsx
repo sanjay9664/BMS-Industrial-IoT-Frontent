@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { ClusterWorkspaceShell } from '@/components/cluster/ClusterWorkspaceShell';
-import { FormSection, JsonViewer, ProtocolTabs, StatusBadge } from '@/components/ui/Primitives';
+import { FormSection, JsonViewer, ProtocolTabs, StatusBadge, isCommsProtocolEnabled } from '@/components/ui/Primitives';
 
 export default function ModbusTcpPage() {
   const { uuid } = useParams<{ uuid: string }>();
@@ -110,6 +110,8 @@ export default function ModbusTcpPage() {
     onError: (err: any) => addToast({ type: 'error', title: 'Test Read Error', message: err.message }),
   });
 
+  const isProtocolEnabled = isCommsProtocolEnabled(cluster?.enabledProtocols, 'MODBUS_TCP');
+
   return (
     <ClusterWorkspaceShell uuid={uuid}>
       <ProtocolTabs
@@ -118,6 +120,7 @@ export default function ModbusTcpPage() {
         activeProtocol="MODBUS_TCP"
       />
 
+      <fieldset disabled={Boolean(cluster) && !isProtocolEnabled} style={{ opacity: cluster && !isProtocolEnabled ? 0.55 : 1 }}>
       <FormSection title="Collector Engine, Interface & Optional TCP-to-RTU Bridge">
         <div className="row g-3 mb-3">
           <div className="col-md-4">
@@ -319,6 +322,7 @@ export default function ModbusTcpPage() {
           </div>
         </div>
       </div>
+      </fieldset>
     </ClusterWorkspaceShell>
   );
 }

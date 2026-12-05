@@ -122,9 +122,11 @@ export function StatCard({
 export function StatusBadge({
   status,
   label,
+  size = 'sm',
 }: {
   status: string;
   label?: string;
+  size?: 'sm' | 'md';
 }) {
   const s = status.toUpperCase();
   let bg = '#E2E8F0';
@@ -150,9 +152,9 @@ export function StatusBadge({
       style={{
         backgroundColor: bg,
         color: fg,
-        fontSize: '11px',
-        padding: '4px 9px',
-        letterSpacing: '0.02em',
+        fontSize: size === 'md' ? '13px' : '11px',
+        padding: size === 'md' ? '6px 12px' : '4px 9px',
+        letterSpacing: '0.015em',
       }}
     >
       {label || status}
@@ -601,6 +603,42 @@ export function PinMapPreview({ pins }: { pins: any[] }) {
   );
 }
 
+export const CLUSTER_PROTOCOL_DROPDOWN_OPTIONS = [
+  { key: 'MODBUS_RTU', label: 'Modbus RTU (RS485 Serial)', route: 'modbus-rtu' },
+  { key: 'MODBUS_TCP', label: 'Modbus TCP (Ethernet / LAN)', route: 'modbus-tcp' },
+  { key: 'BACNET_IP', label: 'BACnet/IP (UDP)', route: 'bacnet' },
+  { key: 'BACNET_MSTP', label: 'BACnet MS/TP (RS485)', route: 'bacnet' },
+  { key: 'OPC_UA', label: 'OPC UA (Client / Secure Channel)', route: 'opcua' },
+  { key: 'ONBOARD_IO', label: 'On-Board / Expander I/O Only', route: null },
+] as const;
+
+const COMMS_PROTOCOL_KEYS = ['MODBUS_RTU', 'MODBUS_TCP', 'BACNET_IP', 'BACNET_MSTP', 'OPC_UA'] as const;
+
+export function getSelectedCommsProtocol(enabledProtocols: string[] = []): string {
+  return (
+    COMMS_PROTOCOL_KEYS.find((k) => enabledProtocols.includes(k)) ||
+    (enabledProtocols.includes('ONBOARD_IO') ? 'ONBOARD_IO' : 'MODBUS_RTU')
+  );
+}
+
+export function buildEnabledProtocolsList(selectedProtocol: string, enableOnboardIo: boolean): string[] {
+  if (selectedProtocol === 'ONBOARD_IO') {
+    return ['ONBOARD_IO'];
+  }
+  return enableOnboardIo ? [selectedProtocol, 'ONBOARD_IO'] : [selectedProtocol];
+}
+
+export function isCommsProtocolEnabled(
+  enabledProtocols: string[] | undefined,
+  protocolKey: 'MODBUS_RTU' | 'MODBUS_TCP' | 'BACNET' | 'OPC_UA'
+): boolean {
+  if (!enabledProtocols || enabledProtocols.length === 0) return false;
+  if (protocolKey === 'BACNET') {
+    return enabledProtocols.includes('BACNET_IP') || enabledProtocols.includes('BACNET_MSTP');
+  }
+  return enabledProtocols.includes(protocolKey);
+}
+
 export function ProtocolTabs({
   clusterUuid,
   enabledProtocols,
@@ -610,47 +648,90 @@ export function ProtocolTabs({
   enabledProtocols: string[];
   activeProtocol: string;
 }) {
-  const tabs = [
-    { key: 'MODBUS_RTU', label: 'Modbus RTU', href: `/clusters/${clusterUuid}/comms/modbus-rtu`, icon: 'bi-usb-symbol' },
-    { key: 'MODBUS_TCP', label: 'Modbus TCP', href: `/clusters/${clusterUuid}/comms/modbus-tcp`, icon: 'bi-ethernet' },
-    {
-      key: 'BACNET',
-      matches: ['BACNET_IP', 'BACNET_MSTP'],
-      label: 'BACnet',
-      href: `/clusters/${clusterUuid}/comms/bacnet`,
-      icon: 'bi-building-gear',
-    },
-    { key: 'OPC_UA', label: 'OPC UA', href: `/clusters/${clusterUuid}/comms/opcua`, icon: 'bi-diagram-3' },
-  ].filter((t) =>
-    t.matches
-      ? t.matches.some((m) => enabledProtocols.includes(m))
-      : enabledProtocols.includes(t.key)
-  );
+  const allTabs = [
+    { key: 'MODBUS_RTU' as const, label: 'Modbus RTU', href: `/clusters/${clusterUuid}/comms/modbus-rtu`, icon: 'bi-usb-symbol' },
+    { key: 'MODBUS_TCP' as const, label: 'Modbus TCP', href: `/clusters/${clusterUuid}/comms/modbus-tcp`, icon: 'bi-ethernet' },
+    { key: 'BACNET' as const, label: 'BACnet', href: `/clusters/${clusterUuid}/comms/bacnet`, icon: 'bi-building-gear' },
+    { key: 'OPC_UA' as const, label: 'OPC UA', href: `/clusters/${clusterUuid}/comms/opcua`, icon: 'bi-diagram-3' },
+  ];
 
-  if (tabs.length === 0) {
-    return (
-      <div className="alert alert-info mb-3">
-        No industrial protocol stacks are enabled for this Cluster. Enable protocols in the{' '}
-        <Link href={`/clusters/${clusterUuid}/settings`}>Settings tab</Link>.
-      </div>
-    );
-  }
+  const enabledTabs = allTabs.filter((t) => isCommsProtocolEnabled(enabledProtocols, t.key));
+  const activeTabObj = allTabs.find((t) => t.key === activeProtocol);
+  const currentEnabled = activeTabObj ? isCommsProtocolEnabled(enabledProtocols, activeTabObj.key) : false;
+  const primaryEnabledTab = enabledTabs[0];
 
   return (
-    <div className="d-flex flex-wrap gap-2 mb-3">
-      {tabs.map((t) => {
-        const isActive = activeProtocol === t.key;
-        return (
-          <Link
-            key={t.key}
-            href={t.href}
-            className={`btn btn-sm ${isActive ? 'btn-sochiot-primary' : 'btn-sochiot-outline'}`}
-          >
-            <i className={`bi ${t.icon} me-1`} />
-            {t.label}
-          </Link>
-        );
-      })}
+    <div className="mb-3">
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        {allTabs.map((t) => {
+          const isEnabled = isCommsProtocolEnabled(enabledProtocols, t.key);
+          const isActive = activeProtocol === t.key;
+
+          if (!isEnabled) {
+            return (
+              <button
+                key={t.key}
+                type="button"
+                disabled
+                aria-disabled="true"
+                title="Disabled — select this protocol in Cluster Settings to enable"
+                className="btn btn-sm d-inline-flex align-items-center gap-1"
+                style={{
+                  backgroundColor: '#F1F5F9',
+                  borderColor: '#CBD5E1',
+                  color: '#94A3B8',
+                  cursor: 'not-allowed',
+                  opacity: 0.7,
+                }}
+              >
+                <i className={`bi ${t.icon}`} />
+                <span>{t.label}</span>
+                <i className="bi bi-lock-fill ms-1" style={{ fontSize: 10.5 }} />
+              </button>
+            );
+          }
+
+          return (
+            <Link
+              key={t.key}
+              href={t.href}
+              aria-current={isActive ? 'page' : undefined}
+              className={`btn btn-sm ${isActive ? 'btn-sochiot-primary' : 'btn-sochiot-outline'}`}
+            >
+              <i className={`bi ${t.icon} me-1`} />
+              {t.label}
+            </Link>
+          );
+        })}
+      </div>
+
+      {!currentEnabled && (
+        <div
+          className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 mb-0 py-2 px-3"
+          style={{ fontSize: 13, borderRadius: 10 }}
+        >
+          <div>
+            <strong>{activeTabObj?.label || activeProtocol} is disabled</strong> for this Cluster.{' '}
+            {primaryEnabledTab ? (
+              <>
+                Active protocol in Settings is <strong>{primaryEnabledTab.label}</strong>.
+              </>
+            ) : (
+              <>No industrial communication protocol is currently enabled in Settings.</>
+            )}
+          </div>
+          <div className="d-flex align-items-center gap-2">
+            {primaryEnabledTab && (
+              <Link href={primaryEnabledTab.href} className="btn btn-sm btn-sochiot-primary">
+                Open {primaryEnabledTab.label}
+              </Link>
+            )}
+            <Link href={`/clusters/${clusterUuid}/settings`} className="btn btn-sm btn-sochiot-outline">
+              Change in Settings
+            </Link>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { ClusterWorkspaceShell } from '@/components/cluster/ClusterWorkspaceShell';
-import { FormSection, ProtocolTabs, StatCard, StatusBadge } from '@/components/ui/Primitives';
+import { FormSection, ProtocolTabs, StatCard, StatusBadge, isCommsProtocolEnabled } from '@/components/ui/Primitives';
 
 export default function OpcUaCommsPage() {
   const { uuid } = useParams<{ uuid: string }>();
@@ -148,6 +148,8 @@ export default function OpcUaCommsPage() {
       </div>
     ));
 
+  const isProtocolEnabled = isCommsProtocolEnabled(cluster?.enabledProtocols, 'OPC_UA');
+
   return (
     <ClusterWorkspaceShell uuid={uuid}>
       <ProtocolTabs
@@ -155,6 +157,8 @@ export default function OpcUaCommsPage() {
         enabledProtocols={cluster?.enabledProtocols || []}
         activeProtocol="OPC_UA"
       />
+
+      <fieldset disabled={Boolean(cluster) && !isProtocolEnabled} style={{ opacity: cluster && !isProtocolEnabled ? 0.55 : 1 }}>
 
       {/* Live Diagnostics Cards */}
       <div className="row g-3 mb-3">
@@ -320,6 +324,7 @@ export default function OpcUaCommsPage() {
           )}
         </FormSection>
       )}
+      </fieldset>
     </ClusterWorkspaceShell>
   );
 }

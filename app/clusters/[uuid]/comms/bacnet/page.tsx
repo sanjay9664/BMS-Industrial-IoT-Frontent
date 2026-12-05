@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { ClusterWorkspaceShell } from '@/components/cluster/ClusterWorkspaceShell';
-import { FormSection, ProtocolTabs, StatusBadge } from '@/components/ui/Primitives';
+import { FormSection, ProtocolTabs, StatusBadge, isCommsProtocolEnabled } from '@/components/ui/Primitives';
 
 export default function BacnetCommsPage() {
   const { uuid } = useParams<{ uuid: string }>();
@@ -105,6 +105,8 @@ export default function BacnetCommsPage() {
     },
   });
 
+  const isProtocolEnabled = isCommsProtocolEnabled(cluster?.enabledProtocols, 'BACNET');
+
   return (
     <ClusterWorkspaceShell uuid={uuid}>
       <ProtocolTabs
@@ -113,6 +115,7 @@ export default function BacnetCommsPage() {
         activeProtocol="BACNET"
       />
 
+      <fieldset disabled={Boolean(cluster) && !isProtocolEnabled} style={{ opacity: cluster && !isProtocolEnabled ? 0.55 : 1 }}>
       <FormSection title="Transport Layer & Local BACnet Device">
         <div className="row g-3 mb-3">
           <div className="col-md-5">
@@ -323,6 +326,7 @@ export default function BacnetCommsPage() {
           </div>
         </div>
       </div>
+      </fieldset>
     </ClusterWorkspaceShell>
   );
 }

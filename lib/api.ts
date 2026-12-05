@@ -36,10 +36,19 @@ export async function apiFetch<T = any>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'BACKEND_UNREACHABLE',
+      `Cannot reach SochIoT Backend API (${API_BASE}). Make sure Docker Desktop and the backend server (port 4000) are running.`
+    );
+  }
 
   if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
     setStoredToken(null);

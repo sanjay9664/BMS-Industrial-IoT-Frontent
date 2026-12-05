@@ -7,22 +7,16 @@ import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import {
+  CLUSTER_PROTOCOL_DROPDOWN_OPTIONS,
   ConfigurationDrawer,
   ConfirmationModal,
   PageHeader,
   PinMapPreview,
   StatusBadge,
   SyncStatusIndicator,
+  buildEnabledProtocolsList,
+  getSelectedCommsProtocol,
 } from '@/components/ui/Primitives';
-
-const PROTOCOL_OPTIONS = [
-  { key: 'MODBUS_RTU', label: 'Modbus RTU' },
-  { key: 'MODBUS_TCP', label: 'Modbus TCP' },
-  { key: 'BACNET_IP', label: 'BACnet/IP' },
-  { key: 'BACNET_MSTP', label: 'BACnet MS/TP' },
-  { key: 'OPC_UA', label: 'OPC UA' },
-  { key: 'ONBOARD_IO', label: 'On-Board / Expander I/O' },
-];
 
 export default function ClustersPage() {
   const queryClient = useQueryClient();
@@ -33,6 +27,7 @@ export default function ClustersPage() {
   const [showTopics, setShowTopics] = useState(false);
   const [previewModelId, setPreviewModelId] = useState<string | null>(null);
   const [restartCluster, setRestartCluster] = useState<any | null>(null);
+  const [revealedWifiMap, setRevealedWifiMap] = useState<Record<string, boolean>>({});
 
   const [form, setForm] = useState({
     name: '',
@@ -119,12 +114,10 @@ export default function ClustersPage() {
     onError: (err: any) => addToast({ type: 'error', title: 'Restart Failed', message: err.message }),
   });
 
-  const toggleProtocol = (proto: string) => {
+  const selectProtocol = (proto: string) => {
     setForm((prev) => ({
       ...prev,
-      enabledProtocols: prev.enabledProtocols.includes(proto)
-        ? prev.enabledProtocols.filter((p) => p !== proto)
-        : [...prev.enabledProtocols, proto],
+      enabledProtocols: buildEnabledProtocolsList(proto, prev.enableOnboardIo),
     }));
   };
 
@@ -149,7 +142,91 @@ export default function ClustersPage() {
     },
     { key: 'location', header: 'Location', render: (c) => c.location?.name || '—' },
     { key: 'hardwareModel', header: 'Hardware Model', render: (c) => <code>{c.hardwareModel?.modelCode}</code> },
-    { key: 'networkMode', header: 'Network' },
+    {
+      key: 'networkMode',
+      header: 'Network',
+      render: (c) => {
+        const mode = c.networkMode || 'ETHERNET';
+        const isWifiRevealed = Boolean(revealedWifiMap[c.gatewayUuid]);
+
+        if (mode === 'WIFI') {
+          return (
+            <div className="d-flex flex-column gap-1" style={{ minWidth: 165 }}>
+              <div>
+                <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle" style={{ fontSize: 11 }}>
+                  <i className="bi bi-wifi me-1" />
+                  WIFI
+                </span>
+              </div>
+              <div style={{ fontSize: 12 }}>
+                <span className="text-secondary">SSID: </span>
+                <span className="fw-semibold text-dark">{c.wifiSsid || 'Not set'}</span>
+              </div>
+              <div className="d-flex align-items-center gap-1" style={{ fontSize: 12 }}>
+                <span className="text-secondary">Pass: </span>
+                {c.wifiPassword ? (
+                  <>
+                    <code className="text-dark" style={{ fontSize: 11.5 }}>
+                      {isWifiRevealed ? c.wifiPassword : '••••••••'}
+                    </code>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 ms-1 text-secondary"
+                      style={{ lineHeight: 1 }}
+                      title={isWifiRevealed ? 'Hide WiFi password' : 'Show WiFi password'}
+                      aria-label={isWifiRevealed ? 'Hide WiFi password' : 'Show WiFi password'}
+                      onClick={() =>
+                        setRevealedWifiMap((prev) => ({
+                          ...prev,
+                          [c.gatewayUuid]: !prev[c.gatewayUuid],
+                        }))
+                      }
+                    >
+                      <i className={`bi ${isWifiRevealed ? 'bi-eye-slash' : 'bi-eye'}`} style={{ fontSize: 13 }} />
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-muted">
+                    {c.hasWifiPassword ? 'Configured' : 'Not set'}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        if (mode === '4G_LTE') {
+          return (
+            <div className="d-flex flex-column gap-1" style={{ minWidth: 145 }}>
+              <div>
+                <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style={{ fontSize: 11 }}>
+                  <i className="bi bi-reception-4 me-1" />
+                  4G LTE
+                </span>
+              </div>
+              <div style={{ fontSize: 12 }}>
+                <span className="text-secondary">APN: </span>
+                <code className="text-dark" style={{ fontSize: 11.5 }}>{c.cellularApn || 'Not set'}</code>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="d-flex flex-column gap-1">
+            <div>
+              <span className="badge bg-light text-dark border" style={{ fontSize: 11 }}>
+                <i className="bi bi-ethernet me-1 text-primary" />
+                ETHERNET
+              </span>
+            </div>
+            <span className="text-secondary" style={{ fontSize: 11.5 }}>
+              Wired LAN
+            </span>
+          </div>
+        );
+      },
+    },
     {
       key: 'enabledProtocols',
       header: 'Protocols',
@@ -401,21 +478,19 @@ export default function ClustersPage() {
         <hr />
         <div className="mb-3">
           <h6 className="fw-bold mb-2">C. Enabled Communication Protocols</h6>
-          <div className="d-flex flex-wrap gap-2">
-            {PROTOCOL_OPTIONS.map((p) => {
-              const active = form.enabledProtocols.includes(p.key);
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-sochiot-primary' : 'btn-sochiot-outline'}`}
-                  onClick={() => toggleProtocol(p.key)}
-                >
-                  {active && <i className="bi bi-check2 me-1" />}
-                  {p.label}
-                </button>
-              );
-            })}
+          <select
+            className="form-select"
+            value={getSelectedCommsProtocol(form.enabledProtocols)}
+            onChange={(e) => selectProtocol(e.target.value)}
+          >
+            {CLUSTER_PROTOCOL_DROPDOWN_OPTIONS.map((opt) => (
+              <option key={opt.key} value={opt.key}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <div className="form-text" style={{ fontSize: 12 }}>
+            Only the selected protocol will be open in the Cluster&apos;s Communications tab.
           </div>
         </div>
 

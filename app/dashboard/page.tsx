@@ -100,23 +100,44 @@ export default function DashboardPage() {
           <div className="d-flex flex-wrap align-items-center gap-2">
             {sStatus && (
               <>
-                <StatusBadge status={sStatus.serverMode} label={sStatus.serverMode.replace(/_/g, ' ')} />
-                <StatusBadge status={sStatus.bridgeState} label={`Bridge: ${sStatus.bridgeState}`} />
+                <StatusBadge
+                  status={sStatus.serverMode}
+                  label={sStatus.serverMode.replace(/_/g, ' ')}
+                  size="md"
+                />
+                <StatusBadge
+                  status={sStatus.bridgeState}
+                  label={`Bridge: ${sStatus.bridgeState}`}
+                  size="md"
+                />
                 <span
-                  className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill border bg-white fw-medium"
-                  style={{ fontSize: 11.5, borderColor: 'var(--sochiot-border)', color: 'var(--sochiot-navy)' }}
+                  className="d-inline-flex align-items-center gap-2 rounded-pill border bg-white fw-semibold"
+                  style={{
+                    fontSize: 13,
+                    padding: '5px 12px',
+                    borderColor: 'var(--sochiot-border)',
+                    color: 'var(--sochiot-navy)',
+                  }}
                 >
-                  <Radio size={13} color="#069FF0" />
+                  <Radio size={15} color="#069FF0" />
                   <span>MQTT: {sStatus.activeMqttConnections}</span>
                 </span>
                 <span
-                  className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill border bg-white fw-medium"
-                  style={{ fontSize: 11.5, borderColor: 'var(--sochiot-border)', color: 'var(--sochiot-navy)' }}
+                  className="d-inline-flex align-items-center gap-2 rounded-pill border bg-white fw-semibold"
+                  style={{
+                    fontSize: 13,
+                    padding: '5px 12px',
+                    borderColor: 'var(--sochiot-border)',
+                    color: 'var(--sochiot-navy)',
+                  }}
                 >
-                  <Plug size={13} color="#087CC1" />
+                  <Plug size={15} color="#087CC1" />
                   <span>Collectors: {sStatus.activeProtocolCollectors}</span>
                 </span>
-                <span className="text-label-xs px-1">
+                <span
+                  className="px-1 fw-medium"
+                  style={{ fontSize: 13, color: 'var(--sochiot-text-muted)' }}
+                >
                   Updated: {new Date(sStatus.lastRefreshAt).toLocaleTimeString()}
                 </span>
               </>
