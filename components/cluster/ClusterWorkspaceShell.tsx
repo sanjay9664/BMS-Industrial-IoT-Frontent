@@ -176,6 +176,7 @@ export function ClusterWorkspaceShell({
           <Link
             key={t.label}
             href={t.href}
+            prefetch={true}
             className={`sochiot-tab-link ${t.active ? 'active' : ''}`}
           >
             <i className={`bi ${t.icon}`} />

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -47,10 +47,20 @@ const SIDEBAR_ITEMS = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const item of SIDEBAR_ITEMS) {
+        router.prefetch(item.href);
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [router]);
 
   return (
     <>
@@ -115,6 +125,7 @@ export function AppSidebar() {
               <Link
                 key={href}
                 href={href}
+                prefetch={true}
                 title={sidebarCollapsed ? label : undefined}
                 className={`sochiot-nav-link ${active ? 'active' : ''}`}
                 onClick={() => setSidebarOpen(false)}

@@ -194,20 +194,39 @@ export default function ClusterHealthPage() {
                   const opts = ctrl.commandOptions || { inputType: 'TOGGLE' };
                   const val = cmdValues[key] ?? (opts.inputType === 'TOGGLE' ? 1 : opts.min ?? 0);
 
-                  const dispatch = (v: any) => {
+                  const dispatch = (
+                    v: any,
+                    extra?: { commandMode?: string; commandAction?: string; commandText?: string }
+                  ) => {
                     const req = {
                       deviceUuid: ctrl.deviceUuid,
                       fieldName: ctrl.fieldName,
                       registerOrKey: ctrl.registerOrKey,
                       value: v,
+                      commandMode: extra?.commandMode,
+                      commandAction: extra?.commandAction,
+                      commandText: extra?.commandText,
                       bacnetPriority: opts.bacnetPriority,
                     };
                     if (opts.requireConfirmation) {
-                      setPendingCmdConfirm({ ...req, label: `${ctrl.deviceName} → ${ctrl.displayName} = ${v}` });
+                      setPendingCmdConfirm({
+                        ...req,
+                        label: `${ctrl.deviceName} → ${ctrl.displayName} (${extra?.commandAction ? `${extra.commandAction}${extra.commandText ? ` [${extra.commandText}]` : ''}: ` : ''}${v})`,
+                      });
                     } else {
                       sendCommandMutation.mutate(req);
                     }
                   };
+
+                  const configuredProfileRows = (opts.commandProfiles || []).flatMap((blk: any, bIdx: number) =>
+                    (blk.rows || [])
+                      .filter(
+                        (r: any) =>
+                          String(r?.value ?? '').trim() !== '' ||
+                          String(r?.commandText ?? '').trim() !== ''
+                      )
+                      .map((r: any) => ({ ...r, blockIndex: bIdx + 1, kind: blk.kind }))
+                  );
 
                   return (
                     <div key={key} className="border rounded-3 p-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -248,6 +267,30 @@ export default function ClusterHealthPage() {
                           </>
                         )}
                       </div>
+                      {configuredProfileRows.length > 0 && (
+                        <div className="w-100 d-flex flex-wrap gap-1 pt-2 border-top" style={{ borderColor: 'var(--sochiot-border)' }}>
+                          {configuredProfileRows.map((row: any, rIdx: number) => (
+                            <button
+                              key={`${row.blockIndex}-${row.command}-${rIdx}`}
+                              type="button"
+                              className="btn btn-sm btn-sochiot-outline py-0 px-2"
+                              style={{ fontSize: 11.5 }}
+                              title={`${row.mode === 'P' ? 'Pulse (P)' : 'Continuous (C)'} • Cmd: ${row.commandText || row.command}${row.mode === 'P' && row.value ? ` • Pulse Size: ${row.value} ms` : ''}`}
+                              onClick={() =>
+                                dispatch(row.mode === 'P' ? row.value || row.commandText : row.commandText || row.command, {
+                                  commandMode: row.mode,
+                                  commandAction: row.command,
+                                  commandText: row.commandText,
+                                })
+                              }
+                            >
+                              {row.command}
+                              {row.commandText ? ` [${row.commandText}]` : ''} ({row.mode})
+                              {row.mode === 'P' && row.value ? <>: <code>{row.value} ms</code></> : null}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

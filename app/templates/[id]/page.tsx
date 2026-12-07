@@ -24,6 +24,58 @@ import {
 
 const COMMON_UNITS = ['', 'V', 'A', 'kW', 'kWh', '°C', '%RH', 'Hz', 'bar', 'RPM', 'L/min', '%'];
 
+const COMMAND_ACTIONS = ['ON', 'OFF', 'AUTO', 'MANUAL'] as const;
+
+type CommandProfileKind = 'TEXT' | 'MIXED_TEXT';
+type CommandModeCP = 'C' | 'P';
+
+interface CommandProfileRow {
+  command: (typeof COMMAND_ACTIONS)[number];
+  commandText: string;
+  mode: CommandModeCP;
+  value: string;
+}
+
+interface CommandProfileBlock {
+  id: string;
+  kind: CommandProfileKind;
+  rows: CommandProfileRow[];
+}
+
+function createCommandProfileBlock(kind: CommandProfileKind = 'TEXT'): CommandProfileBlock {
+  return {
+    id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    kind,
+    rows: COMMAND_ACTIONS.map((command) => ({
+      command,
+      commandText: '',
+      mode: 'C',
+      value: '',
+    })),
+  };
+}
+
+function normalizeCommandProfiles(raw: any): CommandProfileBlock[] {
+  if (Array.isArray(raw) && raw.length > 0) {
+    return raw.map((blk: any, idx: number) => ({
+      id: blk?.id || `cmd-${idx}-${Date.now()}`,
+      kind: blk?.kind === 'MIXED_TEXT' ? 'MIXED_TEXT' : 'TEXT',
+      rows: COMMAND_ACTIONS.map((command) => {
+        const found = Array.isArray(blk?.rows)
+          ? blk.rows.find((r: any) => r?.command === command)
+          : null;
+        return {
+          command,
+          commandText: typeof found?.commandText === 'string' ? found.commandText : '',
+          mode: found?.mode === 'P' ? 'P' : 'C',
+          value: typeof found?.value === 'string' ? found.value : String(found?.value ?? ''),
+        };
+      }),
+    }));
+  }
+  return [createCommandProfileBlock('TEXT')];
+}
+
 function getAddressModes(protocol: string) {
   if (protocol === 'ONBOARD_IO') return ['DIRECT_GPIO', 'PCF_CH', 'ADS_CH'];
   if (protocol.startsWith('BACNET')) return ['AI', 'AO', 'AV', 'BI', 'BO', 'BV', 'MSI', 'MSO', 'MSV'];
@@ -60,6 +112,7 @@ export default function TemplateBuilderPage() {
   // Screen 5: Event Field Slide-Over Drawer State
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [editingCommandRows, setEditingCommandRows] = useState<Record<string, boolean>>({});
   const [testInputVal, setTestInputVal] = useState('800');
   const [fieldForm, setFieldForm] = useState<any>({
     addressMode: 'FC3',
@@ -87,6 +140,7 @@ export default function TemplateBuilderPage() {
       bacnetPriority: 8,
       bacnetRelinquish: false,
       requireConfirmation: false,
+      commandProfiles: [createCommandProfileBlock('TEXT')],
     },
   });
 
@@ -193,6 +247,12 @@ export default function TemplateBuilderPage() {
 
   const openNewFieldDrawer = () => {
     const addrModes = getAddressModes(template?.protocol || 'MODBUS_RTU');
+    const initialBlock = createCommandProfileBlock('TEXT');
+    const rowEditInit: Record<string, boolean> = {};
+    for (const r of initialBlock.rows) {
+      rowEditInit[`${initialBlock.id}:${r.command}`] = true;
+    }
+    setEditingCommandRows(rowEditInit);
     setEditingFieldId(null);
     setFieldForm({
       addressMode: addrModes[0],
@@ -220,12 +280,21 @@ export default function TemplateBuilderPage() {
         bacnetPriority: 8,
         bacnetRelinquish: false,
         requireConfirmation: false,
+        commandProfiles: [initialBlock],
       },
     });
     setDrawerOpen(true);
   };
 
   const openEditFieldDrawer = (f: any) => {
+    const profiles = normalizeCommandProfiles(f.commandOptionsJson?.commandProfiles);
+    const rowEditInit: Record<string, boolean> = {};
+    for (const blk of profiles) {
+      for (const r of blk.rows) {
+        rowEditInit[`${blk.id}:${r.command}`] = !r.commandText && !r.value;
+      }
+    }
+    setEditingCommandRows(rowEditInit);
     setEditingFieldId(f.id);
     setFieldForm({
       addressMode: f.addressMode,
@@ -250,11 +319,14 @@ export default function TemplateBuilderPage() {
       customFunction: f.customFunction || '',
       covThreshold: f.covThreshold || 0,
       isCommand: f.isCommand,
-      commandOptions: f.commandOptionsJson || {
-        inputType: 'TOGGLE',
-        enumOptions: [{ label: 'Start', value: 1 }, { label: 'Stop', value: 0 }],
-        bacnetPriority: 8,
-        requireConfirmation: false,
+      commandOptions: {
+        ...(f.commandOptionsJson || {
+          inputType: 'TOGGLE',
+          enumOptions: [{ label: 'Start', value: 1 }, { label: 'Stop', value: 0 }],
+          bacnetPriority: 8,
+          requireConfirmation: false,
+        }),
+        commandProfiles: profiles,
       },
     });
     setDrawerOpen(true);
@@ -886,13 +958,23 @@ export default function TemplateBuilderPage() {
                 className="form-check-input"
                 type="checkbox"
                 checked={fieldForm.isCommand}
-                onChange={(e) => setFieldForm({ ...fieldForm, isCommand: e.target.checked })}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setFieldForm({
+                    ...fieldForm,
+                    isCommand: checked,
+                    commandOptions: {
+                      ...fieldForm.commandOptions,
+                      commandProfiles: normalizeCommandProfiles(fieldForm.commandOptions?.commandProfiles),
+                    },
+                  });
+                }}
               />
             </div>
           </div>
 
           {fieldForm.isCommand && (
-            <div className="border rounded-3 p-2 bg-light">
+            <div className="border rounded-3 p-3 bg-light">
               <div className="row g-2 mb-2">
                 <div className="col-6">
                   <label className="text-label-xs">Command Input Type</label>
@@ -928,7 +1010,7 @@ export default function TemplateBuilderPage() {
                   />
                 </div>
               </div>
-              <div className="form-check form-switch">
+              <div className="form-check form-switch mb-3">
                 <input
                   className="form-check-input"
                   type="checkbox"
@@ -942,6 +1024,165 @@ export default function TemplateBuilderPage() {
                 />
                 <label className="form-check-label" style={{ fontSize: 12 }}>Require Operator Confirmation</label>
               </div>
+
+              {/* Command Matrix (ON / OFF / AUTO / MANUAL with Send Command, C=Continuous / P=Pulse & Pulse Size) */}
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span className="fw-semibold" style={{ fontSize: 12.5, color: 'var(--sochiot-navy)' }}>
+                  Command Payload Configuration
+                </span>
+                <span
+                  className="badge bg-white text-secondary border"
+                  style={{ fontSize: 11 }}
+                >
+                  C = Continuous (No Size) &nbsp;|&nbsp; P = Pulse (Enter Size)
+                </span>
+              </div>
+
+              {(() => {
+                const allBlocks = normalizeCommandProfiles(fieldForm.commandOptions?.commandProfiles);
+                const block = allBlocks[0];
+                return (
+                  <div className="border rounded-3 p-2 bg-white">
+                    <div className="table-responsive">
+                      <table className="table table-sm align-middle mb-0" style={{ fontSize: 12 }}>
+                        <thead>
+                          <tr className="text-secondary" style={{ fontSize: 11 }}>
+                            <th style={{ width: '13%' }}>Command</th>
+                            <th style={{ width: '27%' }}>Send Command</th>
+                            <th style={{ width: '22%' }}>C / P</th>
+                            <th style={{ width: '26%' }}>Value / Pulse Size</th>
+                            <th style={{ width: '12%' }} className="text-end">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {block.rows.map((row) => {
+                            const rowKey = `${block.id}:${row.command}`;
+                            const isRowEditing = editingCommandRows[rowKey] ?? (!row.commandText && !row.value);
+                            const isPulse = row.mode === 'P';
+
+                            const updateRow = (patch: Partial<CommandProfileRow>) => {
+                              const nextBlocks = allBlocks.map((b, idx) =>
+                                idx === 0
+                                  ? {
+                                      ...b,
+                                      rows: b.rows.map((r) =>
+                                        r.command === row.command ? { ...r, ...patch } : r
+                                      ),
+                                    }
+                                  : b
+                              );
+                              setFieldForm({
+                                ...fieldForm,
+                                commandOptions: { ...fieldForm.commandOptions, commandProfiles: nextBlocks },
+                              });
+                            };
+
+                            return (
+                              <tr key={row.command}>
+                                <td>
+                                  <span className="badge bg-light text-dark border fw-semibold" style={{ fontSize: 11, minWidth: 62 }}>
+                                    {row.command}
+                                  </span>
+                                </td>
+                                <td>
+                                  {isRowEditing ? (
+                                    <input
+                                      type="text"
+                                      className="form-control form-control-sm"
+                                      placeholder={`Command for ${row.command}`}
+                                      value={row.commandText}
+                                      onChange={(e) => updateRow({ commandText: e.target.value })}
+                                    />
+                                  ) : (
+                                    <code className="text-dark" style={{ fontSize: 11.5 }}>
+                                      {row.commandText || '—'}
+                                    </code>
+                                  )}
+                                </td>
+                                <td>
+                                  {isRowEditing ? (
+                                    <select
+                                      className="form-select form-select-sm"
+                                      value={row.mode}
+                                      onChange={(e) => {
+                                        const nextMode = e.target.value as CommandModeCP;
+                                        updateRow({
+                                          mode: nextMode,
+                                          value: nextMode === 'C' ? '' : row.value,
+                                        });
+                                      }}
+                                    >
+                                      <option value="C">C — Continuous</option>
+                                      <option value="P">P — Pulse</option>
+                                    </select>
+                                  ) : (
+                                    <span className="badge bg-light text-secondary border" style={{ fontSize: 11 }}>
+                                      {isPulse ? 'P — Pulse' : 'C — Continuous'}
+                                    </span>
+                                  )}
+                                </td>
+                                <td>
+                                  {isRowEditing ? (
+                                    isPulse ? (
+                                      <div className="input-group input-group-sm">
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          className="form-control form-control-sm"
+                                          placeholder="Pulse size"
+                                          value={row.value}
+                                          onChange={(e) => updateRow({ value: e.target.value })}
+                                        />
+                                        <span className="input-group-text bg-light text-secondary" style={{ fontSize: 11 }}>
+                                          ms
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        className="form-control form-control-sm bg-light text-muted"
+                                        value=""
+                                        placeholder="N/A (Continuous)"
+                                        disabled
+                                        readOnly
+                                      />
+                                    )
+                                  ) : isPulse ? (
+                                    <code className="text-dark" style={{ fontSize: 11.5 }}>
+                                      {row.value ? `${row.value} ms` : '—'}
+                                    </code>
+                                  ) : (
+                                    <span className="text-muted" style={{ fontSize: 11.5 }}>
+                                      Continuous (N/A)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="text-end">
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm py-0 px-2 ${isRowEditing ? 'btn-sochiot-primary' : 'btn-sochiot-outline'}`}
+                                    style={{ fontSize: 11 }}
+                                    onClick={() =>
+                                      setEditingCommandRows((prev) => ({
+                                        ...prev,
+                                        [rowKey]: !isRowEditing,
+                                      }))
+                                    }
+                                    title={isRowEditing ? 'Set command' : 'Edit command'}
+                                  >
+                                    <i className={`bi ${isRowEditing ? 'bi-check2' : 'bi-pencil'} me-1`} />
+                                    {isRowEditing ? 'Set' : 'Edit'}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

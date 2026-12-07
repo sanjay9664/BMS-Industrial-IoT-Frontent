@@ -1,80 +1,97 @@
 {
   "pages": {
-    "/layout": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/css/app/layout.css",
-      "static/chunks/app/layout.js"
-    ],
-    "/clusters/[uuid]/settings/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/[uuid]/settings/page.js"
-    ],
-    "/clusters/[uuid]/comms/modbus-tcp/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/[uuid]/comms/modbus-tcp/page.js"
-    ],
-    "/clusters/[uuid]/comms/modbus-rtu/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/[uuid]/comms/modbus-rtu/page.js"
-    ],
     "/clusters/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/page.js"
-    ],
-    "/hardware-models/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/hardware-models/page.js"
-    ],
-    "/hardware-models/[id]/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/hardware-models/[id]/page.js"
-    ],
-    "/templates/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/templates/page.js"
-    ],
-    "/ota/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/ota/page.js"
-    ],
-    "/templates/[id]/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/templates/[id]/page.js"
-    ],
-    "/clusters/[uuid]/devices/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/[uuid]/devices/page.js"
-    ],
-    "/events/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/events/page.js"
-    ],
-    "/clusters/[uuid]/rules/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/[uuid]/rules/page.js"
-    ],
-    "/clusters/[uuid]/health/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/clusters/[uuid]/health/page.js"
+      "static/chunks/[root-of-the-server]__7783cd1d._.css",
+      "static/chunks/frontend_eea32865._.js",
+      "static/chunks/node_modules_next_86868a38._.js",
+      "static/chunks/node_modules_@tanstack_query-core_build_modern_962034b2._.js",
+      "static/chunks/node_modules_lodash_5fc3044b._.js",
+      "static/chunks/node_modules_recharts_es6_dcf309a6._.js",
+      "static/chunks/node_modules_068df7e6._.js",
+      "static/chunks/frontend_app_layout_tsx_0a548d63._.js",
+      "static/chunks/node_modules_next_dist_client_components_builtin_global-error_2d113d7a.js",
+      "static/chunks/frontend_4c0804ad._.js",
+      "static/chunks/node_modules_@tanstack_c3a0887b._.js",
+      "static/chunks/frontend_app_clusters_page_tsx_2d113d7a._.js",
+      "static/chunks/[turbopack]_browser_dev_hmr-client_hmr-client_ts_57d40746._.js",
+      "static/chunks/node_modules_next_dist_compiled_react-dom_1e674e59._.js",
+      "static/chunks/node_modules_next_dist_compiled_next-devtools_index_a9cb0712.js",
+      "static/chunks/node_modules_next_dist_compiled_5150ccfd._.js",
+      "static/chunks/node_modules_next_dist_client_cf1d9188._.js",
+      "static/chunks/node_modules_next_dist_b0daae9a._.js",
+      "static/chunks/node_modules_@swc_helpers_cjs_b3dc30d6._.js",
+      "static/chunks/frontend_a0ff3932._.js",
+      "static/chunks/turbopack-frontend_cdba956c._.js"
     ],
     "/dashboard/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/dashboard/page.js"
+      "static/chunks/[root-of-the-server]__7783cd1d._.css",
+      "static/chunks/frontend_eea32865._.js",
+      "static/chunks/node_modules_next_86868a38._.js",
+      "static/chunks/node_modules_@tanstack_query-core_build_modern_962034b2._.js",
+      "static/chunks/node_modules_lodash_5fc3044b._.js",
+      "static/chunks/node_modules_recharts_es6_dcf309a6._.js",
+      "static/chunks/node_modules_068df7e6._.js",
+      "static/chunks/frontend_app_layout_tsx_0a548d63._.js",
+      "static/chunks/node_modules_next_dist_client_components_builtin_global-error_2d113d7a.js",
+      "static/chunks/node_modules_leaflet_dist_leaflet-src_4efb8cf7.js",
+      "static/chunks/frontend_1f0aa5de._.js",
+      "static/chunks/node_modules_65519c5c._.js",
+      "static/chunks/frontend_app_dashboard_page_tsx_2d113d7a._.js",
+      "static/chunks/[turbopack]_browser_dev_hmr-client_hmr-client_ts_57d40746._.js",
+      "static/chunks/node_modules_next_dist_compiled_react-dom_1e674e59._.js",
+      "static/chunks/node_modules_next_dist_compiled_next-devtools_index_a9cb0712.js",
+      "static/chunks/node_modules_next_dist_compiled_5150ccfd._.js",
+      "static/chunks/node_modules_next_dist_client_cf1d9188._.js",
+      "static/chunks/node_modules_next_dist_b0daae9a._.js",
+      "static/chunks/node_modules_@swc_helpers_cjs_b3dc30d6._.js",
+      "static/chunks/frontend_a0ff3932._.js",
+      "static/chunks/turbopack-frontend_cdba956c._.js"
+    ],
+    "/hardware-models/[id]/page": [
+      "static/chunks/[root-of-the-server]__7783cd1d._.css",
+      "static/chunks/frontend_eea32865._.js",
+      "static/chunks/node_modules_next_86868a38._.js",
+      "static/chunks/node_modules_@tanstack_query-core_build_modern_962034b2._.js",
+      "static/chunks/node_modules_lodash_5fc3044b._.js",
+      "static/chunks/node_modules_recharts_es6_dcf309a6._.js",
+      "static/chunks/node_modules_068df7e6._.js",
+      "static/chunks/frontend_app_layout_tsx_0a548d63._.js",
+      "static/chunks/node_modules_next_dist_client_components_builtin_global-error_2d113d7a.js",
+      "static/chunks/_1de479ac._.js",
+      "static/chunks/node_modules_daca63a3._.js",
+      "static/chunks/frontend_app_hardware-models_[id]_page_tsx_2d113d7a._.js",
+      "static/chunks/[turbopack]_browser_dev_hmr-client_hmr-client_ts_57d40746._.js",
+      "static/chunks/node_modules_next_dist_compiled_react-dom_1e674e59._.js",
+      "static/chunks/node_modules_next_dist_compiled_next-devtools_index_a9cb0712.js",
+      "static/chunks/node_modules_next_dist_compiled_5150ccfd._.js",
+      "static/chunks/node_modules_next_dist_client_cf1d9188._.js",
+      "static/chunks/node_modules_next_dist_b0daae9a._.js",
+      "static/chunks/node_modules_@swc_helpers_cjs_b3dc30d6._.js",
+      "static/chunks/frontend_a0ff3932._.js",
+      "static/chunks/turbopack-frontend_cdba956c._.js"
+    ],
+    "/hardware-models/page": [
+      "static/chunks/[root-of-the-server]__7783cd1d._.css",
+      "static/chunks/frontend_eea32865._.js",
+      "static/chunks/node_modules_next_86868a38._.js",
+      "static/chunks/node_modules_@tanstack_query-core_build_modern_962034b2._.js",
+      "static/chunks/node_modules_lodash_5fc3044b._.js",
+      "static/chunks/node_modules_recharts_es6_dcf309a6._.js",
+      "static/chunks/node_modules_068df7e6._.js",
+      "static/chunks/frontend_app_layout_tsx_0a548d63._.js",
+      "static/chunks/node_modules_next_dist_client_components_builtin_global-error_2d113d7a.js",
+      "static/chunks/_7a07d2bf._.js",
+      "static/chunks/node_modules_daca63a3._.js",
+      "static/chunks/frontend_app_hardware-models_page_tsx_2d113d7a._.js",
+      "static/chunks/[turbopack]_browser_dev_hmr-client_hmr-client_ts_57d40746._.js",
+      "static/chunks/node_modules_next_dist_compiled_react-dom_1e674e59._.js",
+      "static/chunks/node_modules_next_dist_compiled_next-devtools_index_a9cb0712.js",
+      "static/chunks/node_modules_next_dist_compiled_5150ccfd._.js",
+      "static/chunks/node_modules_next_dist_client_cf1d9188._.js",
+      "static/chunks/node_modules_next_dist_b0daae9a._.js",
+      "static/chunks/node_modules_@swc_helpers_cjs_b3dc30d6._.js",
+      "static/chunks/frontend_a0ff3932._.js",
+      "static/chunks/turbopack-frontend_cdba956c._.js"
     ]
   }
 }

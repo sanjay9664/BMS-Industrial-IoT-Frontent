@@ -575,6 +575,13 @@ export function DeviceStatusCard({
 }
 
 export function PinMapPreview({ pins }: { pins: any[] }) {
+  if (!pins || pins.length === 0) {
+    return (
+      <div className="alert alert-info mb-0" style={{ fontSize: 13 }}>
+        <strong>Appliance Gateway Hardware Profile:</strong> This hardware platform uses fixed external industrial ports (RS-485, Ethernet LAN/WAN, 4G LTE, Wi-Fi) with no bare MCU GPIO pin mapping.
+      </div>
+    );
+  }
   return (
     <div className="table-responsive">
       <table className="table sochiot-table">

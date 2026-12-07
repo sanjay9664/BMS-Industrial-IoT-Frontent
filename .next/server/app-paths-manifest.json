@@ -1,9 +1,6 @@
 {
-  "/clusters/[uuid]/settings/page": "app/clusters/[uuid]/settings/page.js",
-  "/clusters/[uuid]/devices/page": "app/clusters/[uuid]/devices/page.js",
-  "/clusters/[uuid]/rules/page": "app/clusters/[uuid]/rules/page.js",
-  "/clusters/[uuid]/health/page": "app/clusters/[uuid]/health/page.js",
-  "/dashboard/page": "app/dashboard/page.js",
   "/clusters/page": "app/clusters/page.js",
-  "/clusters/[uuid]/comms/modbus-tcp/page": "app/clusters/[uuid]/comms/modbus-tcp/page.js"
+  "/dashboard/page": "app/dashboard/page.js",
+  "/hardware-models/[id]/page": "app/hardware-models/[id]/page.js",
+  "/hardware-models/page": "app/hardware-models/page.js"
 }

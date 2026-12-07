@@ -6,8 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BUS_FUNCTIONS,
   buildHwPinMapPayload,
+  DEFAULT_LINUX_GATEWAY_CONFIG,
   DIRECTION_MODES,
   I2cExpanderConfig,
+  LinuxGatewayConfig,
   MCU_DEFINITIONS,
   McuFamily,
   PIN_DATA_TYPES,
@@ -66,6 +68,8 @@ export default function HardwareModelStudioPage() {
   const [i2cFreqHz, setI2cFreqHz] = useState(100000);
   const [pins, setPins] = useState<PinMappingRow[]>([]);
   const [expanders, setExpanders] = useState<I2cExpanderConfig[]>([]);
+  const [gatewayConfig, setGatewayConfig] = useState<LinuxGatewayConfig>(DEFAULT_LINUX_GATEWAY_CONFIG);
+  const [linuxTab, setLinuxTab] = useState<'INTERFACES' | 'EDGE' | 'CLOUD_SECURITY'>('INTERFACES');
   const [activeSubTab, setActiveSubTab] = useState<
     'MATRIX' | 'GPIO' | 'I2C' | 'PCF' | 'ADS' | 'RS485' | 'SPI'
   >('MATRIX');
@@ -100,6 +104,10 @@ export default function HardwareModelStudioPage() {
           notes: p.notes || '',
         }))
       );
+      setGatewayConfig({
+        ...DEFAULT_LINUX_GATEWAY_CONFIG,
+        ...(model.gatewayConfigJson || {}),
+      });
       setExpanders(
         (model.i2cExpanders || []).map((e: any) => ({
           id: e.id,
@@ -116,13 +124,26 @@ export default function HardwareModelStudioPage() {
     }
   }, [model]);
 
+  const mcuDef = model ? MCU_DEFINITIONS[model.mcuFamily as McuFamily] : undefined;
+  const hasPinMatrix = mcuDef?.hasPinMatrix !== false;
+
   const validation = useMemo(() => {
-    if (!model) return { valid: true, errors: [], warnings: [] };
+    if (!model || !hasPinMatrix) return { valid: true, errors: [], warnings: [] };
     return validateHardwarePinMap(model.mcuFamily as McuFamily, pins, expanders);
-  }, [model, pins, expanders]);
+  }, [model, hasPinMatrix, pins, expanders]);
 
   const firmwarePayload = useMemo(() => {
     if (!model) return null;
+    if (!hasPinMatrix) {
+      return {
+        msgType: 'gateway_profile',
+        hardwareModelCode: model.modelCode,
+        configVersion: model.pinMapVersion,
+        platform: model.mcuFamily,
+        specs: mcuDef?.specs || null,
+        gatewayConfig,
+      };
+    }
     return buildHwPinMapPayload({
       modelCode: model.modelCode,
       pinMapVersion: model.pinMapVersion,
@@ -131,7 +152,7 @@ export default function HardwareModelStudioPage() {
       expanders,
       i2cFreqHz,
     });
-  }, [model, pins, expanders, i2cFreqHz]);
+  }, [model, hasPinMatrix, mcuDef, gatewayConfig, pins, expanders, i2cFreqHz]);
 
   const saveMutation = useMutation({
     mutationFn: (resyncLinkedClusters: boolean) =>
@@ -142,8 +163,7 @@ export default function HardwareModelStudioPage() {
           pcbRevision,
           description,
           i2cFreqHz,
-          pins,
-          expanders,
+          ...(hasPinMatrix ? { pins, expanders } : { pins: [], expanders: [], gatewayConfig }),
           resyncLinkedClusters,
         }),
       }),
@@ -245,18 +265,25 @@ export default function HardwareModelStudioPage() {
         ]}
         actions={
           <>
-            <StatusBadge status="INFO" label={`pinmap_v${model.pinMapVersion}`} />
-            <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => setShowCsvModal(true)}>
-              <i className="bi bi-upload me-1" />
-              Import CSV
-            </button>
-            <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={handleExportCsv}>
-              <i className="bi bi-download me-1" />
-              Export CSV
-            </button>
+            <StatusBadge
+              status="INFO"
+              label={hasPinMatrix ? `pinmap_v${model.pinMapVersion}` : `config_v${model.pinMapVersion}`}
+            />
+            {hasPinMatrix && (
+              <>
+                <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => setShowCsvModal(true)}>
+                  <i className="bi bi-upload me-1" />
+                  Import CSV
+                </button>
+                <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={handleExportCsv}>
+                  <i className="bi bi-download me-1" />
+                  Export CSV
+                </button>
+              </>
+            )}
             <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => setShowJsonModal(true)}>
               <i className="bi bi-braces me-1" />
-              Preview hw_pinmap JSON
+              {hasPinMatrix ? 'Preview hw_pinmap JSON' : 'Preview Gateway JSON'}
             </button>
             <button
               type="button"
@@ -265,7 +292,7 @@ export default function HardwareModelStudioPage() {
               onClick={() => setShowSaveConfirm(true)}
             >
               <i className="bi bi-check2-circle me-1" />
-              Save & Resync Clusters
+              {hasPinMatrix ? 'Save & Resync Clusters' : 'Save Gateway Profile & Resync'}
             </button>
           </>
         }
@@ -390,7 +417,356 @@ export default function HardwareModelStudioPage() {
         </div>
       )}
 
-      {/* Sub-Tabs Navigation: Master Matrix + 6 Peripheral Bus Sub-Tabs */}
+      {/* Linux-Based Industrial IoT Gateway Configuration Studio (No Bare GPIO Pins) */}
+      {!hasPinMatrix && (
+        <div>
+          <div className="sochiot-tabs">
+            {[
+              { key: 'INTERFACES', label: '1. Gateway Ports & Environmental', icon: 'bi-hdd-network' },
+              { key: 'EDGE', label: '2. Edge Processing & Protocol Bridge', icon: 'bi-cpu' },
+              { key: 'CLOUD_SECURITY', label: '3. Multi-Cloud Connectors & Security', icon: 'bi-shield-lock' },
+            ].map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={`btn btn-link text-decoration-none sochiot-tab-link ${linuxTab === t.key ? 'active' : ''}`}
+                onClick={() => setLinuxTab(t.key as any)}
+              >
+                <i className={`bi ${t.icon}`} />
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {linuxTab === 'INTERFACES' && (
+            <div className="sochiot-card">
+              <h2 className="section-heading mb-1">Industrial Gateway Interfaces &amp; Power Specifications</h2>
+              <p className="text-label-xs mb-3">
+                Configured according to HashStudioz Linux-Based Industrial IoT Gateway specifications (fixed appliance ports — no bare GPIO pin mapping).
+              </p>
+
+              <div className="row g-3">
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <span className="fw-bold" style={{ fontSize: 13 }}>
+                        <i className="bi bi-usb-symbol me-2 text-primary" />
+                        RS-485 Serial Interface
+                      </span>
+                      <div className="form-check form-switch mb-0">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          checked={gatewayConfig.rs485Enabled}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, rs485Enabled: e.target.checked })}
+                        />
+                      </div>
+                    </div>
+                    <div className="row g-2">
+                      <div className="col-6">
+                        <label className="text-label-xs">Max Modbus Slaves (1–30)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={30}
+                          className="form-control form-control-sm bg-white"
+                          value={gatewayConfig.rs485MaxSlaves}
+                          onChange={(e) =>
+                            setGatewayConfig({
+                              ...gatewayConfig,
+                              rs485MaxSlaves: Math.min(30, Math.max(1, Number(e.target.value) || 30)),
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="col-6">
+                        <label className="text-label-xs">Default Baud Rate</label>
+                        <select
+                          className="form-select form-select-sm bg-white"
+                          value={gatewayConfig.rs485BaudRate}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, rs485BaudRate: Number(e.target.value) })}
+                        >
+                          {[4800, 9600, 19200, 38400, 57600, 115200].map((b) => (
+                            <option key={b} value={b}>{b} bps</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <span className="fw-bold" style={{ fontSize: 13 }}>
+                        <i className="bi bi-reception-4 me-2 text-primary" />
+                        4G LTE Cellular (Micro-SIM)
+                      </span>
+                      <div className="form-check form-switch mb-0">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          checked={gatewayConfig.cellularLteEnabled}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, cellularLteEnabled: e.target.checked })}
+                        />
+                      </div>
+                    </div>
+                    <div className="row g-2 align-items-center">
+                      <div className="col-6">
+                        <label className="text-label-xs">Modem Category</label>
+                        <select
+                          className="form-select form-select-sm bg-white"
+                          value={gatewayConfig.cellularCategory}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, cellularCategory: e.target.value as any })}
+                        >
+                          <option value="CAT_1">4G LTE Cat 1</option>
+                          <option value="CAT_4">4G LTE Cat 4</option>
+                        </select>
+                      </div>
+                      <div className="col-6 pt-3">
+                        <div className="form-check form-switch">
+                          <input
+                            className="form-check-input"
+                            type="checkbox"
+                            checked={gatewayConfig.cellularFailover}
+                            onChange={(e) => setGatewayConfig({ ...gatewayConfig, cellularFailover: e.target.checked })}
+                          />
+                          <label className="form-check-label" style={{ fontSize: 12 }}>Auto Failover</label>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <span className="fw-bold d-block mb-2" style={{ fontSize: 13 }}>
+                      <i className="bi bi-ethernet me-2 text-primary" />
+                      Ethernet (10/100 Mbps LAN/WAN) &amp; Wi-Fi
+                    </span>
+                    <div className="row g-2 align-items-center">
+                      <div className="col-6">
+                        <label className="text-label-xs">IP Assignment Mode</label>
+                        <select
+                          className="form-select form-select-sm bg-white"
+                          value={gatewayConfig.ethernetMode}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, ethernetMode: e.target.value as any })}
+                        >
+                          <option value="DHCP">DHCP Client</option>
+                          <option value="STATIC_IP">Static LAN/WAN IP</option>
+                        </select>
+                      </div>
+                      <div className="col-6 pt-3">
+                        <div className="form-check form-switch">
+                          <input
+                            className="form-check-input"
+                            type="checkbox"
+                            checked={gatewayConfig.wifiEnabled}
+                            onChange={(e) => setGatewayConfig({ ...gatewayConfig, wifiEnabled: e.target.checked })}
+                          />
+                          <label className="form-check-label" style={{ fontSize: 12 }}>Wi-Fi Variant Enabled</label>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <span className="fw-bold d-block mb-2" style={{ fontSize: 13 }}>
+                      <i className="bi bi-lightning-charge me-2 text-primary" />
+                      Power, Operating Temp &amp; Industrial Toughness
+                    </span>
+                    <div className="row g-2">
+                      <div className="col-6">
+                        <label className="text-label-xs">DC Input Range</label>
+                        <input
+                          className="form-control form-control-sm bg-white"
+                          value={gatewayConfig.powerSupplyRange}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, powerSupplyRange: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6">
+                        <label className="text-label-xs">Operating Temp</label>
+                        <input
+                          className="form-control form-control-sm bg-white"
+                          value={gatewayConfig.operatingTempRange}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, operatingTempRange: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-12">
+                        <div className="form-check form-switch mt-1">
+                          <input
+                            className="form-check-input"
+                            type="checkbox"
+                            checked={gatewayConfig.esdSurgeProtection}
+                            onChange={(e) => setGatewayConfig({ ...gatewayConfig, esdSurgeProtection: e.target.checked })}
+                          />
+                          <label className="form-check-label" style={{ fontSize: 12 }}>Integrated ESD &amp; Surge Suppression</label>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {linuxTab === 'EDGE' && (
+            <div className="sochiot-card">
+              <h2 className="section-heading mb-1">Edge Intelligence, Protocol Conversion &amp; Buffering</h2>
+              <p className="text-label-xs mb-3">
+                Embedded Linux / OpenWrt (128 MB RAM) edge telemetry normalization and custom script runtime.
+              </p>
+
+              <div className="row g-3">
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <div className="fw-bold mb-2" style={{ fontSize: 13 }}>Protocol Bridge &amp; Data Buffering</div>
+                    <div className="form-check form-switch mb-2">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={gatewayConfig.convertModbusToJson}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, convertModbusToJson: e.target.checked })}
+                      />
+                      <label className="form-check-label" style={{ fontSize: 12.5 }}>
+                        Convert Modbus RTU / TCP Registers to JSON
+                      </label>
+                    </div>
+                    <div className="form-check form-switch mb-2">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={gatewayConfig.offlineBuffering}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, offlineBuffering: e.target.checked })}
+                      />
+                      <label className="form-check-label" style={{ fontSize: 12.5 }}>
+                        Offline Telemetry Buffering on Outage
+                      </label>
+                    </div>
+                    <div className="form-check form-switch mb-0">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={gatewayConfig.edgeFiltering}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, edgeFiltering: e.target.checked })}
+                      />
+                      <label className="form-check-label" style={{ fontSize: 12.5 }}>
+                        Local Edge Filtering &amp; Threshold Pre-Processing
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <div className="fw-bold mb-2" style={{ fontSize: 13 }}>Custom Edge Script Execution</div>
+                    <div className="mb-2">
+                      <label className="text-label-xs">Runtime Language</label>
+                      <select
+                        className="form-select form-select-sm bg-white"
+                        value={gatewayConfig.edgeScriptLanguage}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, edgeScriptLanguage: e.target.value as any })}
+                      >
+                        <option value="PYTHON">Python (OpenWrt Edge SDK)</option>
+                        <option value="CPP">C++ Native Daemon</option>
+                        <option value="NONE">Disabled</option>
+                      </select>
+                    </div>
+                    {gatewayConfig.edgeScriptLanguage !== 'NONE' && (
+                      <div>
+                        <label className="text-label-xs">Script Entrypoint Path</label>
+                        <input
+                          className="form-control form-control-sm font-monospace bg-white"
+                          value={gatewayConfig.edgeScriptEntry}
+                          onChange={(e) => setGatewayConfig({ ...gatewayConfig, edgeScriptEntry: e.target.value })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {linuxTab === 'CLOUD_SECURITY' && (
+            <div className="sochiot-card">
+              <h2 className="section-heading mb-1">Multi-Cloud Connectors, OpenVPN &amp; TLS 1.3 Security</h2>
+              <p className="text-label-xs mb-3">
+                Cloud integration profile and bi-directional secure remote PLC tunneling without a public static IP.
+              </p>
+
+              <div className="row g-3">
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <label className="fw-bold mb-2 d-block" style={{ fontSize: 13 }}>Primary Cloud Connector</label>
+                    <select
+                      className="form-select bg-white mb-2"
+                      value={gatewayConfig.cloudTarget}
+                      onChange={(e) => setGatewayConfig({ ...gatewayConfig, cloudTarget: e.target.value as any })}
+                    >
+                      <option value="SOCHIOT_MQTT">SochIoT Control Plane (MQTT)</option>
+                      <option value="AWS_IOT_CORE">AWS IoT Core</option>
+                      <option value="AZURE_IOT">Microsoft Azure IoT</option>
+                      <option value="GOOGLE_CLOUD">Google Cloud IoT</option>
+                      <option value="THINGSBOARD">ThingsBoard</option>
+                      <option value="PRIVATE_MQTT">Private MQTT Broker</option>
+                      <option value="HTTP_REST">HTTP / HTTPS REST API</option>
+                    </select>
+                    <div className="text-label-xs">
+                      Supports standardized JSON payloads over MQTT or HTTPS endpoints.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-md-6">
+                  <div className="border rounded-3 p-3 h-100 bg-light">
+                    <div className="fw-bold mb-2" style={{ fontSize: 13 }}>Security &amp; Remote Tunneling</div>
+                    <div className="form-check form-switch mb-2">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={gatewayConfig.openVpnEnabled}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, openVpnEnabled: e.target.checked })}
+                      />
+                      <label className="form-check-label" style={{ fontSize: 12.5 }}>
+                        OpenVPN Client Tunnel (Remote PLC Programming, No Static IP)
+                      </label>
+                    </div>
+                    <div className="form-check form-switch mb-2">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={gatewayConfig.tls13Enabled}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, tls13Enabled: e.target.checked })}
+                      />
+                      <label className="form-check-label" style={{ fontSize: 12.5 }}>
+                        TLS 1.3 Transport Encryption
+                      </label>
+                    </div>
+                    <div className="form-check form-switch mb-0">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={gatewayConfig.firewallEnabled}
+                        onChange={(e) => setGatewayConfig({ ...gatewayConfig, firewallEnabled: e.target.checked })}
+                      />
+                      <label className="form-check-label" style={{ fontSize: 12.5 }}>
+                        Embedded Linux Firewall Protection
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Sub-Tabs Navigation: Master Matrix + 6 Peripheral Bus Sub-Tabs (MCU models only) */}
+      {hasPinMatrix && (
+      <>
       <div className="sochiot-tabs">
         {[
           { key: 'MATRIX', label: 'Master GPIO Matrix', icon: 'bi-grid-3x3' },
@@ -1011,6 +1387,8 @@ export default function HardwareModelStudioPage() {
             ))}
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* Firmware JSON Modal */}
