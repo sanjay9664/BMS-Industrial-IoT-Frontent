@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -16,7 +13,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export default function ClusterDevicesPage() {
-  const { uuid } = useParams<{ uuid: string }>();
+  const { uuid = '' } = useParams<{ uuid: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
 
@@ -226,7 +223,7 @@ export default function ClusterDevicesPage() {
       header: 'Actions',
       render: (d) => (
         <div className="d-flex gap-1">
-          <Link href={`/events?clusterUuid=${uuid}&deviceUuid=${d.deviceUuid}`} className="btn btn-sm btn-sochiot-outline">
+          <Link to={`/events?clusterUuid=${uuid}&deviceUuid=${d.deviceUuid}`} className="btn btn-sm btn-sochiot-outline">
             Events
           </Link>
           {d.onboardingMode === 'THIRD_PARTY' && (

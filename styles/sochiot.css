@@ -16,8 +16,8 @@
   --sochiot-sidebar-width: 248px;
   --sochiot-sidebar-collapsed-width: 74px;
   --sochiot-header-height: 60px;
-  --bs-body-font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --bs-font-sans-serif: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --bs-body-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --bs-font-sans-serif: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 * {
@@ -30,7 +30,7 @@ body {
   padding: 0;
   background-color: var(--sochiot-bg);
   color: var(--sochiot-text);
-  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 13.5px;
   line-height: 1.5;
   overflow-x: clip;
@@ -49,7 +49,7 @@ textarea,
 .badge,
 .modal,
 .dropdown-menu {
-  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* Proper Icon Alignment (Lucide SVG + Bootstrap Icons) */
@@ -157,6 +157,7 @@ svg.lucide {
 }
 
 @media (max-width: 991.98px) {
+
   .sochiot-sidebar,
   .sochiot-sidebar.collapsed {
     position: fixed;
@@ -165,12 +166,15 @@ svg.lucide {
     width: var(--sochiot-sidebar-width);
     transform: translateX(-100%);
   }
+
   .sochiot-sidebar.open {
     transform: translateX(0);
   }
+
   .sochiot-content {
     padding: 16px;
   }
+
   .sochiot-header {
     padding: 8px 16px;
   }
@@ -451,12 +455,12 @@ svg.lucide {
   min-height: 34px;
 }
 
-.input-group > :not(:last-child):not(.dropdown-toggle):not(.dropdown-menu):not(.form-floating) {
+.input-group> :not(:last-child):not(.dropdown-toggle):not(.dropdown-menu):not(.form-floating) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-.input-group > :not(:first-child):not(.dropdown-menu):not(.valid-tooltip):not(.valid-feedback):not(.invalid-tooltip):not(.invalid-feedback) {
+.input-group> :not(:first-child):not(.dropdown-menu):not(.valid-tooltip):not(.valid-feedback):not(.invalid-tooltip):not(.invalid-feedback) {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
@@ -473,6 +477,7 @@ svg.lucide {
     opacity: 0;
     transform: translateY(16px) scale(0.99);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -490,10 +495,12 @@ svg.lucide {
     transform: scale(0.95);
     opacity: 0.75;
   }
+
   70% {
     transform: scale(1.45);
     opacity: 0;
   }
+
   100% {
     transform: scale(1.45);
     opacity: 0;
@@ -501,9 +508,12 @@ svg.lucide {
 }
 
 @keyframes sochiotFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0px);
   }
+
   50% {
     transform: translateY(-4px);
   }
@@ -594,6 +604,7 @@ svg.lucide {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .sochiot-login-card,
   .sochiot-telemetry-line,
   .sochiot-pulse-ring,

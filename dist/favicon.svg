@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14" fill="#061A33" stroke="#06C7F5" stroke-width="2.5" />
+  <path d="M29 18.5a15 15 0 0 1 20 0" fill="none" stroke="#06C7F5" stroke-width="3.4" stroke-linecap="round" />
+  <path d="M33.2 23.5a9.2 9.2 0 0 1 11.6 0" fill="none" stroke="#06C7F5" stroke-width="3.2" stroke-linecap="round" />
+  <circle cx="39" cy="28.2" r="2.5" fill="#06C7F5" />
+  <text x="32" y="47" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="14.5" letter-spacing="-0.2">
+    <tspan fill="#FFFFFF">Soch</tspan><tspan fill="#06C7F5">iot</tspan>
+  </text>
+</svg>

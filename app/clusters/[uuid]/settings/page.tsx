@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -17,7 +14,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export default function ClusterSettingsPage() {
-  const { uuid } = useParams<{ uuid: string }>();
+  const { uuid = '' } = useParams<{ uuid: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
   const openPinMapDrawer = useUiStore((s) => s.openPinMapDrawer);
@@ -289,7 +286,7 @@ export default function ClusterSettingsPage() {
               if (!selectedOpt?.route) return null;
               return (
                 <Link
-                  href={`/clusters/${uuid}/comms/${selectedOpt.route}`}
+                  to={`/clusters/${uuid}/comms/${selectedOpt.route}`}
                   className="btn btn-sm btn-sochiot-outline"
                 >
                   <i className="bi bi-sliders me-1" />

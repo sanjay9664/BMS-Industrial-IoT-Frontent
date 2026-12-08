@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PROTOCOL_TYPES, TEMPLATE_CATEGORIES } from '@sochiot/shared';
 import { apiFetch } from '@/lib/api';
@@ -53,7 +51,7 @@ export default function TemplatesPage() {
       header: 'Template Name',
       sortable: true,
       render: (t) => (
-        <Link href={`/templates/${t.id}`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
+        <Link to={`/templates/${t.id}`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
           {t.name}
         </Link>
       ),
@@ -70,7 +68,7 @@ export default function TemplatesPage() {
       header: 'Actions',
       render: (t) => (
         <div className="d-flex gap-1">
-          <Link href={`/templates/${t.id}`} className="btn btn-sm btn-sochiot-primary">
+          <Link to={`/templates/${t.id}`} className="btn btn-sm btn-sochiot-primary">
             Open Builder
           </Link>
           <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setDeleteTarget(t)}>

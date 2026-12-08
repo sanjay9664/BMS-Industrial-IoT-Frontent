@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   Building2,
@@ -618,7 +616,7 @@ export function FleetDeploymentMap({
 
                 <div className="d-flex flex-wrap gap-2 pt-1">
                   <Link
-                    href={`/clusters/${selectedMarker.gatewayUuid}/settings`}
+                    to={`/clusters/${selectedMarker.gatewayUuid}/settings`}
                     className="btn btn-sm btn-sochiot-primary"
                     style={{ fontSize: 11.5 }}
                   >
@@ -626,7 +624,7 @@ export function FleetDeploymentMap({
                     <span>Open Workspace</span>
                   </Link>
                   <Link
-                    href={`/events?clusterUuid=${selectedMarker.gatewayUuid}`}
+                    to={`/events?clusterUuid=${selectedMarker.gatewayUuid}`}
                     className="btn btn-sm btn-sochiot-outline"
                     style={{ fontSize: 11.5 }}
                   >
@@ -646,7 +644,7 @@ export function FleetDeploymentMap({
                 <div className="text-label-xs mb-2">
                   No gateways deployed at this site yet.
                 </div>
-                <Link href="/clusters" className="btn btn-sm btn-sochiot-outline" style={{ fontSize: 11.5 }}>
+                <Link to="/clusters" className="btn btn-sm btn-sochiot-outline" style={{ fontSize: 11.5 }}>
                   + Provision Cluster Here
                 </Link>
               </div>

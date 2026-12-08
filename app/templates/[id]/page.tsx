@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ENDIANNESS_OPTIONS,
@@ -84,7 +82,7 @@ function getAddressModes(protocol: string) {
 }
 
 export default function TemplateBuilderPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id = '' } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
 

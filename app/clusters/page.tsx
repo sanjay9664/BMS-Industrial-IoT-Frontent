@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -129,7 +127,7 @@ export default function ClustersPage() {
       header: 'Cluster Name',
       sortable: true,
       render: (c) => (
-        <Link href={`/clusters/${c.gatewayUuid}/settings`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
+        <Link to={`/clusters/${c.gatewayUuid}/settings`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
           {c.name}
         </Link>
       ),
@@ -273,7 +271,7 @@ export default function ClustersPage() {
       header: 'Actions',
       render: (c) => (
         <div className="d-flex gap-1">
-          <Link href={`/clusters/${c.gatewayUuid}/settings`} className="btn btn-sm btn-sochiot-primary">
+          <Link to={`/clusters/${c.gatewayUuid}/settings`} className="btn btn-sm btn-sochiot-primary">
             Open
           </Link>
           <button

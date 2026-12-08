@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -15,7 +13,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export default function ClusterHealthPage() {
-  const { uuid } = useParams<{ uuid: string }>();
+  const { uuid = '' } = useParams<{ uuid: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
 

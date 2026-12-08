@@ -1,6 +1,7 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom/vitest';
 import {
   ProtocolTabs,
@@ -11,10 +12,6 @@ import {
   getSelectedCommsProtocol,
 } from '@/components/ui/Primitives';
 import { createClusterSchema, eventFieldSchema } from '@sochiot/shared';
-
-vi.mock('next/navigation', () => ({
-  usePathname: () => '/dashboard',
-}));
 
 describe('SochIoT UI Components & Schemas', () => {
   it('renders StatCard and StatusBadge accurately', () => {
@@ -71,11 +68,13 @@ describe('SochIoT UI Components & Schemas', () => {
     expect(getSelectedCommsProtocol(enabledProtocols)).toBe('MODBUS_TCP');
 
     render(
-      <ProtocolTabs
-        clusterUuid="aba9bae9-7e31-4f50-9c7a-7dca5ecf738b"
-        enabledProtocols={enabledProtocols}
-        activeProtocol="MODBUS_TCP"
-      />
+      <MemoryRouter>
+        <ProtocolTabs
+          clusterUuid="aba9bae9-7e31-4f50-9c7a-7dca5ecf738b"
+          enabledProtocols={enabledProtocols}
+          activeProtocol="MODBUS_TCP"
+        />
+      </MemoryRouter>
     );
 
     const tcpLink = screen.getByRole('link', { name: /Modbus TCP/i });

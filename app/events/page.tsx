@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { EVENT_SOURCES } from '@sochiot/shared';
 import { apiFetch, getApiBaseUrl, getStoredToken } from '@/lib/api';
@@ -16,7 +14,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export default function EventExplorerPage() {
-  const searchParams = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [clusterUuid, setClusterUuid] = useState(searchParams.get('clusterUuid') || '');
   const [deviceUuid, setDeviceUuid] = useState(searchParams.get('deviceUuid') || '');
   const [moduleId, setModuleId] = useState('');

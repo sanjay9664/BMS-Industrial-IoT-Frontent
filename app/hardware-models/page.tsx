@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MCU_DEFINITIONS, MCU_FAMILIES } from '@sochiot/shared';
 import { apiFetch } from '@/lib/api';
@@ -15,7 +12,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export default function HardwareModelsPage() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
   const [showCreate, setShowCreate] = useState(false);
@@ -45,7 +42,7 @@ export default function HardwareModelsPage() {
       setForm({ name: '', modelCode: '', mcuFamily: 'ESP32-WROOM-32', pcbRevision: 'Rev 1.0', description: '' });
       addToast({ type: 'success', title: 'Hardware Model Created', message: 'Opening Pin & Interface Settings...' });
       if (created?.id) {
-        router.push(`/hardware-models/${created.id}`);
+        navigate(`/hardware-models/${created.id}`);
       }
     },
     onError: (err: any) => addToast({ type: 'error', title: 'Create Failed', message: err.message }),
@@ -82,7 +79,7 @@ export default function HardwareModelsPage() {
       sortable: true,
       render: (m) => (
         <div>
-          <Link href={`/hardware-models/${m.id}`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
+          <Link to={`/hardware-models/${m.id}`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
             {m.name}
           </Link>
           <div className="text-label-xs"><code>{m.modelCode}</code></div>
@@ -106,7 +103,7 @@ export default function HardwareModelsPage() {
       header: 'Actions',
       render: (m) => (
         <div className="d-flex gap-1">
-          <Link href={`/hardware-models/${m.id}`} className="btn btn-sm btn-sochiot-primary">
+          <Link to={`/hardware-models/${m.id}`} className="btn btn-sm btn-sochiot-primary">
             Open Studio
           </Link>
           <button

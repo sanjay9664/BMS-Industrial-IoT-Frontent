@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingSkeleton, SearchBar } from './Primitives';
 

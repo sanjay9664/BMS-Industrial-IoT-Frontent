@@ -1,6 +1,0 @@
-{
-  "/clusters/page": "app/clusters/page.js",
-  "/dashboard/page": "app/dashboard/page.js",
-  "/hardware-models/[id]/page": "app/hardware-models/[id]/page.js",
-  "/hardware-models/page": "app/hardware-models/page.js"
-}

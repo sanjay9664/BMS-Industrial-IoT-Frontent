@@ -1,10 +1,9 @@
-'use client';
-
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUiStore } from '@/stores/uiStore';
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:4000/ws';
+const WS_URL =
+  (import.meta as any).env?.VITE_WS_URL || 'ws://localhost:4000/ws';
 
 export function useRealtimeWebSocket() {
   const queryClient = useQueryClient();

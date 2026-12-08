@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BUS_FUNCTIONS,
@@ -58,7 +56,7 @@ const LOGICAL_ROLES = [
 ];
 
 export default function HardwareModelStudioPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id = '' } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
 

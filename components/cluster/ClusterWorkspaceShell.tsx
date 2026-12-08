@@ -1,8 +1,5 @@
-'use client';
-
 import React from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -21,7 +18,7 @@ export function ClusterWorkspaceShell({
   uuid: string;
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
   const openPinMapDrawer = useUiStore((s) => s.openPinMapDrawer);
@@ -175,8 +172,7 @@ export function ClusterWorkspaceShell({
         {tabs.map((t) => (
           <Link
             key={t.label}
-            href={t.href}
-            prefetch={true}
+            to={t.href}
             className={`sochiot-tab-link ${t.active ? 'active' : ''}`}
           >
             <i className={`bi ${t.icon}`} />

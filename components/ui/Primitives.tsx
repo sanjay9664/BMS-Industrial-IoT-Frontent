@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import {
   CartesianGrid,
   Line,
@@ -27,7 +25,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
             className={`breadcrumb-item ${idx === items.length - 1 ? 'active' : ''}`}
           >
             {item.href && idx !== items.length - 1 ? (
-              <Link href={item.href} className="text-decoration-none" style={{ color: 'var(--sochiot-blue)' }}>
+              <Link to={item.href} className="text-decoration-none" style={{ color: 'var(--sochiot-blue)' }}>
                 {item.label}
               </Link>
             ) : (
@@ -701,7 +699,7 @@ export function ProtocolTabs({
           return (
             <Link
               key={t.key}
-              href={t.href}
+              to={t.href}
               aria-current={isActive ? 'page' : undefined}
               className={`btn btn-sm ${isActive ? 'btn-sochiot-primary' : 'btn-sochiot-outline'}`}
             >
@@ -729,11 +727,11 @@ export function ProtocolTabs({
           </div>
           <div className="d-flex align-items-center gap-2">
             {primaryEnabledTab && (
-              <Link href={primaryEnabledTab.href} className="btn btn-sm btn-sochiot-primary">
+              <Link to={primaryEnabledTab.href} className="btn btn-sm btn-sochiot-primary">
                 Open {primaryEnabledTab.label}
               </Link>
             )}
-            <Link href={`/clusters/${clusterUuid}/settings`} className="btn btn-sm btn-sochiot-outline">
+            <Link to={`/clusters/${clusterUuid}/settings`} className="btn btn-sm btn-sochiot-outline">
               Change in Settings
             </Link>
           </div>

@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
@@ -14,7 +12,6 @@ import {
   Network,
   Radio,
   RefreshCw,
-  Server,
   ShieldCheck,
   Sparkles,
   WifiOff,
@@ -129,26 +126,15 @@ export function LoginPage() {
           <div className="col-12 col-lg-5 sochiot-login-brand-panel p-4 p-md-5 d-flex flex-column justify-content-between text-white position-relative overflow-hidden">
             <div>
               {/* Brand Header */}
-              <div className="d-flex align-items-center gap-3 mb-4">
-                <div
-                  className="sochiot-float-badge d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
-                  style={{
-                    width: 46,
-                    height: 46,
-                    background: 'linear-gradient(135deg, #06C7F5 0%, #069FF0 55%, #087CC1 100%)',
-                    color: '#FFFFFF',
-                    boxShadow: '0 10px 24px rgba(6, 159, 240, 0.42)',
-                  }}
-                >
-                  <Server size={22} />
-                </div>
-                <div>
-                  <div className="fw-bold" style={{ fontSize: 19, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
-                    SOCHIOT
-                  </div>
-                  <div style={{ fontSize: 12, color: '#94A3B8' }}>
-                    Independent BMS &amp; Industrial IoT v2.0
-                  </div>
+              <div className="mb-4">
+                <img
+                  src="/sochiot-logo.png"
+                  alt="SochIoT — Be Smart Be Future Ready"
+                  className="mb-2 d-block"
+                  style={{ height: 54, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
+                />
+                <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                  Independent BMS &amp; Industrial IoT v2.0
                 </div>
               </div>
 

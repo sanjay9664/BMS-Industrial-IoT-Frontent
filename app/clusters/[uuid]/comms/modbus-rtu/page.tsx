@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -17,7 +15,7 @@ import {
 const BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 
 export default function ModbusRtuPage() {
-  const { uuid } = useParams<{ uuid: string }>();
+  const { uuid = '' } = useParams<{ uuid: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
 

@@ -1,7 +1,5 @@
-'use client';
-
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
@@ -455,7 +453,7 @@ export default function DashboardPage() {
                     <h2 className="section-heading">Recent Gateway Activity</h2>
                   </div>
                   <Link
-                    href="/clusters"
+                    to="/clusters"
                     className="btn btn-sm btn-sochiot-outline"
                     style={{ fontSize: 12 }}
                   >
@@ -480,7 +478,7 @@ export default function DashboardPage() {
                           <tr key={c.gatewayUuid}>
                             <td>
                               <Link
-                                href={`/clusters/${c.gatewayUuid}/settings`}
+                                to={`/clusters/${c.gatewayUuid}/settings`}
                                 className="fw-semibold text-decoration-none"
                                 style={{ color: 'var(--sochiot-navy)' }}
                               >
@@ -551,7 +549,7 @@ export default function DashboardPage() {
                               />
                             </td>
                             <td>
-                              <Link href={`/clusters/${p.gatewayUuid}/settings`} className="btn btn-sm btn-sochiot-outline">
+                              <Link to={`/clusters/${p.gatewayUuid}/settings`} className="btn btn-sm btn-sochiot-outline">
                                 Open
                               </Link>
                             </td>
@@ -653,7 +651,7 @@ export default function DashboardPage() {
                           <tr key={h.clusterUuid}>
                             <td>
                               <Link
-                                href={`/clusters/${h.clusterUuid}/health`}
+                                to={`/clusters/${h.clusterUuid}/health`}
                                 className="fw-semibold text-decoration-none"
                                 style={{ color: 'var(--sochiot-navy)' }}
                               >

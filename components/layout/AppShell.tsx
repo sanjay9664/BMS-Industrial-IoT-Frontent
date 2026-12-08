@@ -1,8 +1,5 @@
-'use client';
-
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -46,21 +43,11 @@ const SIDEBAR_ITEMS = [
 ] as const;
 
 export function AppSidebar() {
-  const pathname = usePathname();
-  const router = useRouter();
+  const { pathname } = useLocation();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      for (const item of SIDEBAR_ITEMS) {
-        router.prefetch(item.href);
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [router]);
 
   return (
     <>
@@ -73,30 +60,23 @@ export function AppSidebar() {
       )}
       <aside className={`sochiot-sidebar ${sidebarOpen ? 'open' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div
-          className="p-3 d-flex align-items-center justify-content-between border-bottom"
-          style={{ borderColor: 'rgba(255,255,255,0.08)', minHeight: 60 }}
+          className="px-3 py-2 d-flex align-items-center justify-content-between border-bottom"
+          style={{ borderColor: 'rgba(255,255,255,0.08)', minHeight: 64 }}
         >
-          <Link href="/dashboard" className="text-decoration-none d-flex align-items-center gap-2 overflow-hidden">
-            <div
-              className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
-              style={{
-                width: 34,
-                height: 34,
-                backgroundColor: 'var(--sochiot-blue)',
-                color: '#FFFFFF',
-              }}
-            >
-              <Server size={17} strokeWidth={2.2} />
-            </div>
-            {!sidebarCollapsed && (
-              <div className="overflow-hidden">
-                <div className="fw-bold text-white" style={{ fontSize: 15, letterSpacing: '-0.01em', lineHeight: 1.15 }}>
-                  SOCHIOT
-                </div>
-                <div style={{ fontSize: 10.5, color: '#94A3B8', whiteSpace: 'nowrap' }}>
-                  BMS &amp; Industrial IoT v2.0
-                </div>
-              </div>
+          <Link to="/dashboard" className="text-decoration-none d-flex align-items-center overflow-hidden">
+            {sidebarCollapsed ? (
+              <img
+                src="/favicon.png"
+                alt="SochIoT"
+                className="rounded-3 flex-shrink-0"
+                style={{ width: 38, height: 38, objectFit: 'contain' }}
+              />
+            ) : (
+              <img
+                src="/sochiot-logo.png"
+                alt="SochIoT — Be Smart Be Future Ready"
+                style={{ height: 48, width: 'auto', maxWidth: 186, objectFit: 'contain' }}
+              />
             )}
           </Link>
 
@@ -124,8 +104,7 @@ export function AppSidebar() {
             return (
               <Link
                 key={href}
-                href={href}
-                prefetch={true}
+                to={href}
                 title={sidebarCollapsed ? label : undefined}
                 className={`sochiot-nav-link ${active ? 'active' : ''}`}
                 onClick={() => setSidebarOpen(false)}
@@ -171,7 +150,8 @@ export function AppHeader() {
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
   const [refreshing, setRefreshing] = useState(false);
-  const serverMode = process.env.NEXT_PUBLIC_SERVER_MODE || 'CLOUD_HOSTED';
+  const serverMode =
+    (import.meta as any).env?.VITE_SERVER_MODE || 'CLOUD_HOSTED';
 
   const handleGlobalRefresh = async () => {
     setRefreshing(true);
