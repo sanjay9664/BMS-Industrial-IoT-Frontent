@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowUpRight,
+  Cable,
+  Eye,
+  EyeOff,
+  MapPin,
+  Plus,
+  Power,
+  RefreshCw,
+  Signal,
+  Wifi,
+} from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -124,22 +136,43 @@ export default function ClustersPage() {
   const columns: DataTableColumn<any>[] = [
     {
       key: 'name',
-      header: 'Cluster Name',
+      header: 'Cluster',
       sortable: true,
       render: (c) => (
-        <Link to={`/clusters/${c.gatewayUuid}/settings`} className="fw-semibold text-decoration-none" style={{ color: 'var(--sochiot-navy)' }}>
-          {c.name}
-        </Link>
+        <div style={{ minWidth: 155 }}>
+          <Link
+            to={`/clusters/${c.gatewayUuid}/settings`}
+            className="fw-semibold text-decoration-none d-inline-block"
+            style={{ color: 'var(--sochiot-navy)', fontSize: 13 }}
+          >
+            {c.name}
+          </Link>
+          <div className="d-flex flex-wrap align-items-center gap-1 mt-1">
+            <code style={{ fontSize: 10.5 }} title="Hardware ID">{c.hwId}</code>
+            <code style={{ fontSize: 10.5 }} title={`Gateway UUID: ${c.gatewayUuid}`}>
+              {c.gatewayUuid.slice(0, 8)}...
+            </code>
+          </div>
+        </div>
       ),
     },
-    { key: 'hwId', header: 'Hardware ID', render: (c) => <code>{c.hwId}</code> },
     {
-      key: 'gatewayUuid',
-      header: 'Gateway UUID',
-      render: (c) => <code style={{ fontSize: 11 }}>{c.gatewayUuid.slice(0, 8)}...</code>,
+      key: 'location',
+      header: 'Model & Site',
+      sortable: true,
+      sortValue: (c) => c.location?.name || '',
+      render: (c) => (
+        <div style={{ minWidth: 145, maxWidth: 195 }}>
+          <div>
+            <code style={{ fontSize: 10.5 }}>{c.hardwareModel?.modelCode}</code>
+          </div>
+          <div className="d-flex align-items-start gap-1 mt-1 text-secondary" style={{ fontSize: 11.5, lineHeight: 1.3 }}>
+            <MapPin size={12} color="#64748B" className="mt-1 flex-shrink-0" />
+            <span className="text-dark fw-medium">{c.location?.name || '—'}</span>
+          </div>
+        </div>
+      ),
     },
-    { key: 'location', header: 'Location', render: (c) => c.location?.name || '—' },
-    { key: 'hardwareModel', header: 'Hardware Model', render: (c) => <code>{c.hardwareModel?.modelCode}</code> },
     {
       key: 'networkMode',
       header: 'Network',
@@ -149,22 +182,25 @@ export default function ClustersPage() {
 
         if (mode === 'WIFI') {
           return (
-            <div className="d-flex flex-column gap-1" style={{ minWidth: 165 }}>
+            <div className="d-flex flex-column gap-1" style={{ minWidth: 145 }}>
               <div>
-                <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle" style={{ fontSize: 11 }}>
-                  <i className="bi bi-wifi me-1" />
-                  WIFI
+                <span
+                  className="badge rounded-pill d-inline-flex align-items-center gap-1 fw-semibold"
+                  style={{ fontSize: 10.5, backgroundColor: '#F0F9FF', color: '#0369A1', border: '1px solid #BAE6FD' }}
+                >
+                  <Wifi size={10.5} />
+                  <span>WIFI</span>
                 </span>
               </div>
-              <div style={{ fontSize: 12 }}>
+              <div style={{ fontSize: 11.5 }}>
                 <span className="text-secondary">SSID: </span>
                 <span className="fw-semibold text-dark">{c.wifiSsid || 'Not set'}</span>
               </div>
-              <div className="d-flex align-items-center gap-1" style={{ fontSize: 12 }}>
+              <div className="d-flex align-items-center gap-1" style={{ fontSize: 11.5 }}>
                 <span className="text-secondary">Pass: </span>
                 {c.wifiPassword ? (
                   <>
-                    <code className="text-dark" style={{ fontSize: 11.5 }}>
+                    <code style={{ fontSize: 10.5 }}>
                       {isWifiRevealed ? c.wifiPassword : '••••••••'}
                     </code>
                     <button
@@ -180,7 +216,7 @@ export default function ClustersPage() {
                         }))
                       }
                     >
-                      <i className={`bi ${isWifiRevealed ? 'bi-eye-slash' : 'bi-eye'}`} style={{ fontSize: 13 }} />
+                      {isWifiRevealed ? <EyeOff size={12.5} /> : <Eye size={12.5} />}
                     </button>
                   </>
                 ) : (
@@ -195,16 +231,19 @@ export default function ClustersPage() {
 
         if (mode === '4G_LTE') {
           return (
-            <div className="d-flex flex-column gap-1" style={{ minWidth: 145 }}>
+            <div className="d-flex flex-column gap-1">
               <div>
-                <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style={{ fontSize: 11 }}>
-                  <i className="bi bi-reception-4 me-1" />
-                  4G LTE
+                <span
+                  className="badge rounded-pill d-inline-flex align-items-center gap-1 fw-semibold"
+                  style={{ fontSize: 10.5, backgroundColor: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A' }}
+                >
+                  <Signal size={10.5} />
+                  <span>4G LTE</span>
                 </span>
               </div>
-              <div style={{ fontSize: 12 }}>
+              <div style={{ fontSize: 11.5 }}>
                 <span className="text-secondary">APN: </span>
-                <code className="text-dark" style={{ fontSize: 11.5 }}>{c.cellularApn || 'Not set'}</code>
+                <code style={{ fontSize: 10.5 }}>{c.cellularApn || 'Not set'}</code>
               </div>
             </div>
           );
@@ -213,9 +252,12 @@ export default function ClustersPage() {
         return (
           <div className="d-flex flex-column gap-1">
             <div>
-              <span className="badge bg-light text-dark border" style={{ fontSize: 11 }}>
-                <i className="bi bi-ethernet me-1 text-primary" />
-                ETHERNET
+              <span
+                className="badge rounded-pill d-inline-flex align-items-center gap-1 fw-semibold"
+                style={{ fontSize: 10.5, backgroundColor: '#F8FAFC', color: '#334155', border: '1px solid #CBD5E1' }}
+              >
+                <Cable size={10.5} color="#069FF0" />
+                <span>ETHERNET</span>
               </span>
             </div>
             <span className="text-secondary" style={{ fontSize: 11.5 }}>
@@ -229,66 +271,83 @@ export default function ClustersPage() {
       key: 'enabledProtocols',
       header: 'Protocols',
       render: (c) => (
-        <div className="d-flex flex-wrap gap-1">
+        <div className="d-flex flex-column align-items-start gap-1">
           {(c.enabledProtocols || []).map((p: string) => (
-            <span key={p} className="badge bg-light text-dark border" style={{ fontSize: 10.5 }}>
+            <span
+              key={p}
+              className="badge fw-medium"
+              style={{
+                fontSize: 10,
+                backgroundColor: '#F8FAFC',
+                color: '#1E293B',
+                border: '1px solid #E2E8F0',
+                borderRadius: 6,
+                padding: '3px 7px',
+              }}
+            >
               {p}
             </span>
           ))}
         </div>
       ),
     },
-    { key: 'status', header: 'Status', render: (c) => <StatusBadge status={c.status} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      sortable: true,
+      render: (c) => (
+        <div>
+          <StatusBadge status={c.status} />
+          <div className="tabular-nums text-secondary mt-1" style={{ fontSize: 11, lineHeight: 1.25 }}>
+            {c.lastSeenAt ? new Date(c.lastSeenAt).toLocaleString() : 'Never'}
+          </div>
+        </div>
+      ),
+    },
     {
       key: 'configSync',
-      header: 'Config Sync',
+      header: 'Sync State',
       render: (c) => (
-        <SyncStatusIndicator
-          label="Cfg"
-          inSync={!c.resyncRequired && c.appliedSettingsVersion >= c.settingsVersion}
-          version={c.settingsVersion}
-        />
+        <div className="d-flex flex-column align-items-start gap-1">
+          <SyncStatusIndicator
+            label="Cfg"
+            inSync={!c.resyncRequired && c.appliedSettingsVersion >= c.settingsVersion}
+            version={c.settingsVersion}
+          />
+          <SyncStatusIndicator
+            label="Pin"
+            inSync={!c.pinmapResyncRequired && c.appliedPinMapVersion >= c.pinMapVersion}
+            version={c.pinMapVersion}
+          />
+        </div>
       ),
-    },
-    {
-      key: 'pinMapSync',
-      header: 'Pin Map Sync',
-      render: (c) => (
-        <SyncStatusIndicator
-          label="Pin"
-          inSync={!c.pinmapResyncRequired && c.appliedPinMapVersion >= c.pinMapVersion}
-          version={c.pinMapVersion}
-        />
-      ),
-    },
-    {
-      key: 'lastSeenAt',
-      header: 'Last Seen',
-      render: (c) => (c.lastSeenAt ? new Date(c.lastSeenAt).toLocaleString() : 'Never'),
     },
     {
       key: 'actions',
       header: 'Actions',
       render: (c) => (
-        <div className="d-flex gap-1">
+        <div className="d-flex align-items-center gap-1">
           <Link to={`/clusters/${c.gatewayUuid}/settings`} className="btn btn-sm btn-sochiot-primary">
-            Open
+            <span>Open</span>
+            <ArrowUpRight size={13} />
           </Link>
           <button
             type="button"
-            className="btn btn-sm btn-sochiot-outline"
+            className="btn btn-sm btn-sochiot-outline sochiot-icon-btn"
             title="Force Resync"
+            aria-label={`Force Resync ${c.name}`}
             onClick={() => resyncMutation.mutate(c.gatewayUuid)}
           >
-            <i className="bi bi-arrow-repeat" />
+            <RefreshCw size={14} />
           </button>
           <button
             type="button"
-            className="btn btn-sm btn-outline-danger"
+            className="btn btn-sm btn-outline-danger sochiot-icon-btn"
             title="Restart Gateway"
+            aria-label={`Restart ${c.name}`}
             onClick={() => setRestartCluster(c)}
           >
-            <i className="bi bi-power" />
+            <Power size={14} />
           </button>
         </div>
       ),
@@ -302,8 +361,8 @@ export default function ClustersPage() {
         subtitle="Manage physical ESP32 CDI gateways and Virtual Local Server protocol collectors"
         actions={
           <button type="button" className="btn btn-sm btn-sochiot-primary" onClick={() => setShowCreate(true)}>
-            <i className="bi bi-plus-lg me-1" />
-            New Cluster
+            <Plus size={15} />
+            <span>New Cluster</span>
           </button>
         }
       />

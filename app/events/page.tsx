@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Download, FileSpreadsheet } from 'lucide-react';
 import { EVENT_SOURCES } from '@sochiot/shared';
 import { apiFetch, getApiBaseUrl, getStoredToken } from '@/lib/api';
 import {
@@ -101,12 +102,12 @@ export default function EventExplorerPage() {
               </button>
             </div>
             <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => handleExport('csv')}>
-              <i className="bi bi-filetype-csv me-1" />
-              Export CSV
+              <Download size={14} />
+              <span>Export CSV</span>
             </button>
             <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => handleExport('xlsx')}>
-              <i className="bi bi-file-earmark-excel me-1" />
-              Export XLSX
+              <FileSpreadsheet size={14} />
+              <span>Export XLSX</span>
             </button>
           </div>
         }

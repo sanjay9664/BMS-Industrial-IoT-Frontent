@@ -1,6 +1,15 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CloudDownload,
+  Cpu,
+  HeartPulse,
+  MapPin,
+  Network,
+  SlidersHorizontal,
+  Zap,
+} from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import {
@@ -68,7 +77,7 @@ export function ClusterWorkspaceShell({
       label: 'Settings',
       href: `/clusters/${uuid}/settings`,
       active: pathname.endsWith('/settings'),
-      icon: 'bi-sliders',
+      Icon: SlidersHorizontal,
     },
     ...(enabledComms.length > 0
       ? [
@@ -76,7 +85,7 @@ export function ClusterWorkspaceShell({
             label: 'Communications',
             href: defaultCommsHref,
             active: pathname.includes('/comms/'),
-            icon: 'bi-diagram-3',
+            Icon: Network,
           },
         ]
       : []),
@@ -84,19 +93,19 @@ export function ClusterWorkspaceShell({
       label: 'Sub-Devices',
       href: `/clusters/${uuid}/devices`,
       active: pathname.endsWith('/devices'),
-      icon: 'bi-cpu',
+      Icon: Cpu,
     },
     {
       label: 'Local Rules',
       href: `/clusters/${uuid}/rules`,
       active: pathname.endsWith('/rules'),
-      icon: 'bi-lightning-charge',
+      Icon: Zap,
     },
     {
       label: 'Health & Control',
       href: `/clusters/${uuid}/health`,
       active: pathname.endsWith('/health'),
-      icon: 'bi-heart-pulse',
+      Icon: HeartPulse,
     },
   ];
 
@@ -126,19 +135,20 @@ export function ClusterWorkspaceShell({
                 <span className="text-secondary">HW ID:</span>{' '}
                 <code className="fw-semibold">{cluster.hwId}</code>
               </span>
-              <span>
+              <span className="d-inline-flex align-items-center gap-1">
+                <MapPin size={13} color="#64748B" />
                 <span className="text-secondary">Location:</span>{' '}
                 <strong>{cluster.location?.name || 'Unassigned'}</strong>
               </span>
               <button
                 type="button"
-                className="btn btn-sm btn-light border py-0 px-2"
+                className="btn btn-sm btn-sochiot-outline py-1 px-2"
                 style={{ fontSize: 12 }}
                 onClick={() => openPinMapDrawer(uuid)}
                 title="Open Read-Only Pin Map Preview Drawer"
               >
-                <i className="bi bi-cpu me-1 text-primary" />
-                {cluster.hardwareModel?.modelCode} (Pin Map v{cluster.pinMapVersion})
+                <Cpu size={13} color="var(--sochiot-blue)" />
+                <span>{cluster.hardwareModel?.modelCode} (Pin Map v{cluster.pinMapVersion})</span>
               </button>
             </div>
           </div>
@@ -160,8 +170,8 @@ export function ClusterWorkspaceShell({
               disabled={pushMutation.isPending}
               onClick={() => pushMutation.mutate()}
             >
-              <i className="bi bi-cloud-arrow-down me-1" />
-              {pushMutation.isPending ? 'Pushing...' : 'Push Pin Map & Config Now'}
+              <CloudDownload size={15} />
+              <span>{pushMutation.isPending ? 'Pushing...' : 'Push Pin Map & Config Now'}</span>
             </button>
           </div>
         </div>
@@ -169,14 +179,14 @@ export function ClusterWorkspaceShell({
 
       {/* 5 Cluster Workspace Tabs */}
       <div className="sochiot-tabs">
-        {tabs.map((t) => (
+        {tabs.map(({ label, href, active, Icon }) => (
           <Link
-            key={t.label}
-            to={t.href}
-            className={`sochiot-tab-link ${t.active ? 'active' : ''}`}
+            key={label}
+            to={href}
+            className={`sochiot-tab-link ${active ? 'active' : ''}`}
           >
-            <i className={`bi ${t.icon}`} />
-            <span>{t.label}</span>
+            <Icon size={15} />
+            <span>{label}</span>
           </Link>
         ))}
       </div>

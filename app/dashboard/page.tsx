@@ -146,7 +146,7 @@ export default function DashboardPage() {
               onClick={() => refetch()}
               disabled={isFetching}
             >
-              <RefreshCw size={14} />
+              <RefreshCw size={14} className={isFetching ? 'sochiot-spin text-primary' : ''} />
               <span>{isFetching ? 'Refreshing...' : 'Refresh'}</span>
             </button>
           </div>
@@ -489,7 +489,9 @@ export default function DashboardPage() {
                             <td><code>{c.hardwareModel}</code></td>
                             <td>{c.location}</td>
                             <td><StatusBadge status={c.status} /></td>
-                            <td>{c.lastSeenAt ? new Date(c.lastSeenAt).toLocaleString() : 'Never'}</td>
+                            <td className="tabular-nums text-secondary" style={{ fontSize: 12 }}>
+                              {c.lastSeenAt ? new Date(c.lastSeenAt).toLocaleString() : 'Never'}
+                            </td>
                           </tr>
                         ))}
                       </tbody>

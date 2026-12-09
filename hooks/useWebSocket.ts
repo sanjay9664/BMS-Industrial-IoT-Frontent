@@ -3,7 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useUiStore } from '@/stores/uiStore';
 
 const WS_URL =
-  (import.meta as any).env?.VITE_WS_URL || 'ws://localhost:4000/ws';
+  (import.meta as any).env?.VITE_WS_URL ||
+  (typeof window !== 'undefined' && window.location?.host
+    ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`
+    : 'ws://localhost:4000/ws');
 
 export function useRealtimeWebSocket() {
   const queryClient = useQueryClient();

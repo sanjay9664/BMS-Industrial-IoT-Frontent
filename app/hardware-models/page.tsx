@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowUpRight, Copy, Plus, Trash2 } from 'lucide-react';
 import { MCU_DEFINITIONS, MCU_FAMILIES } from '@sochiot/shared';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -102,9 +103,10 @@ export default function HardwareModelsPage() {
       key: 'actions',
       header: 'Actions',
       render: (m) => (
-        <div className="d-flex gap-1">
+        <div className="d-flex align-items-center gap-1">
           <Link to={`/hardware-models/${m.id}`} className="btn btn-sm btn-sochiot-primary">
-            Open Studio
+            <span>Open Studio</span>
+            <ArrowUpRight size={13} />
           </Link>
           <button
             type="button"
@@ -114,14 +116,17 @@ export default function HardwareModelsPage() {
               setCloneForm({ name: `${m.name} Copy`, modelCode: `${m.modelCode}_CLONE` });
             }}
           >
-            Clone
+            <Copy size={13} />
+            <span>Clone</span>
           </button>
           <button
             type="button"
-            className="btn btn-sm btn-outline-danger"
+            className="btn btn-sm btn-outline-danger sochiot-icon-btn"
+            aria-label={`Delete ${m.name}`}
+            title="Delete Hardware Model"
             onClick={() => setDeleteTarget(m)}
           >
-            <i className="bi bi-trash" />
+            <Trash2 size={14} />
           </button>
         </div>
       ),
@@ -135,8 +140,8 @@ export default function HardwareModelsPage() {
         subtitle="Decouple unified ESP32 firmware from PCB wiring across Direct GPIO, I2C, PCF8574/8575, ADS1115/1015, RS485, and SPI"
         actions={
           <button type="button" className="btn btn-sm btn-sochiot-primary" onClick={() => setShowCreate(true)}>
-            <i className="bi bi-plus-lg me-1" />
-            New Hardware Model
+            <Plus size={15} />
+            <span>New Hardware Model</span>
           </button>
         }
       />

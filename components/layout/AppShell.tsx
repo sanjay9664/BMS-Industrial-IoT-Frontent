@@ -3,9 +3,13 @@ import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
   Clock,
   Cpu,
   FileCode2,
+  Info,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -54,14 +58,18 @@ export function AppSidebar() {
       {sidebarOpen && (
         <div
           className="d-lg-none position-fixed top-0 start-0 w-100 h-100"
-          style={{ background: 'rgba(6,26,51,0.45)', zIndex: 1025 }}
+          style={{
+            background: 'rgba(6,26,51,0.38)',
+            backdropFilter: 'blur(4px)',
+            WebkitBackdropFilter: 'blur(4px)',
+            zIndex: 1025,
+          }}
           onClick={() => setSidebarOpen(false)}
         />
       )}
       <aside className={`sochiot-sidebar ${sidebarOpen ? 'open' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div
-          className="px-3 py-2 d-flex align-items-center justify-content-between border-bottom"
-          style={{ borderColor: 'rgba(255,255,255,0.08)', minHeight: 64 }}
+          className="sochiot-sidebar-header px-3 py-2 d-flex align-items-center justify-content-between border-bottom"
         >
           <Link to="/dashboard" className="text-decoration-none d-flex align-items-center overflow-hidden">
             {sidebarCollapsed ? (
@@ -117,8 +125,8 @@ export function AppSidebar() {
         </nav>
 
         <div
-          className="p-2 px-3 border-top d-flex align-items-center justify-content-between"
-          style={{ borderColor: 'rgba(255,255,255,0.08)', fontSize: 11.5, color: '#94A3B8' }}
+          className="sochiot-sidebar-footer p-2 px-3 border-top d-flex align-items-center justify-content-between"
+          style={{ fontSize: 11.5, color: '#94A3B8' }}
         >
           {!sidebarCollapsed && (
             <div className="d-flex align-items-center gap-2">
@@ -128,11 +136,10 @@ export function AppSidebar() {
           )}
           <button
             type="button"
-            className="btn btn-sm text-light d-none d-lg-inline-flex p-1 ms-auto"
+            className="btn btn-sm sochiot-sidebar-toggle d-none d-lg-inline-flex p-1 ms-auto"
             onClick={toggleSidebarCollapsed}
             title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
             aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-            style={{ opacity: 0.78 }}
           >
             {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
@@ -196,7 +203,7 @@ export function AppHeader() {
           onClick={handleGlobalRefresh}
           title="Refresh Dashboard & Live Data"
         >
-          <RefreshCw size={14} className={refreshing ? 'text-primary' : ''} />
+          <RefreshCw size={14} className={refreshing ? 'sochiot-spin text-primary' : ''} />
           <span className="d-none d-sm-inline">Refresh</span>
         </button>
 
@@ -259,20 +266,31 @@ export function ToastNotifications() {
           t.type === 'success'
             ? '#16A36A'
             : t.type === 'error'
-              ? '#DC4545'
+              ? '#DC2626'
               : t.type === 'warning'
-                ? '#E9A23B'
-                : '#2497D0';
+                ? '#D97706'
+                : '#0284C7';
+        const ToastIcon =
+          t.type === 'success'
+            ? CheckCircle2
+            : t.type === 'error'
+              ? AlertOctagon
+              : t.type === 'warning'
+                ? AlertTriangle
+                : Info;
         return (
           <div
             key={t.id}
             className="toast show border-0 text-white"
-            style={{ backgroundColor: bg, borderRadius: 10, boxShadow: 'var(--sochiot-shadow)' }}
+            style={{ backgroundColor: bg, borderRadius: 12, boxShadow: 'var(--sochiot-shadow-hover)' }}
           >
-            <div className="d-flex align-items-start justify-content-between p-2 px-3">
-              <div>
-                <div className="fw-semibold" style={{ fontSize: 13 }}>{t.title}</div>
-                {t.message && <div style={{ fontSize: 12, opacity: 0.92 }}>{t.message}</div>}
+            <div className="d-flex align-items-start justify-content-between p-2 px-3 gap-2">
+              <div className="d-flex align-items-start gap-2">
+                <ToastIcon size={16} className="mt-1 flex-shrink-0" />
+                <div>
+                  <div className="fw-semibold" style={{ fontSize: 13 }}>{t.title}</div>
+                  {t.message && <div style={{ fontSize: 12, opacity: 0.92 }}>{t.message}</div>}
+                </div>
               </div>
               <button
                 type="button"
@@ -341,8 +359,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (checking) {
     return (
-      <div className="min-vh-100 d-flex align-items-center justify-content-center">
-        <div className="spinner-border text-primary" role="status" />
+      <div className="min-vh-100 d-flex flex-column align-items-center justify-content-center gap-2" style={{ backgroundColor: 'var(--sochiot-bg)' }}>
+        <img src="/favicon.png" alt="SochIoT" style={{ width: 42, height: 42 }} className="rounded-3" />
+        <div className="spinner-border spinner-border-sm text-primary mt-1" role="status" />
+        <span className="text-label-xs">Loading SochIoT Control Room...</span>
       </div>
     );
   }
@@ -354,7 +374,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AppSidebar />
       <div className="sochiot-main-wrapper">
         <AppHeader />
-        <main className="sochiot-content">{children}</main>
+        <main className="sochiot-content">
+          <div className="sochiot-content-inner">{children}</div>
+        </main>
       </div>
       <GlobalPinMapDrawer />
       <ToastNotifications />

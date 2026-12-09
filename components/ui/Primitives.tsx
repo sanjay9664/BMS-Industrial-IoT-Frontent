@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertOctagon,
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  Copy,
+  Inbox,
+  Search,
+  X,
+} from 'lucide-react';
+import {
   CartesianGrid,
   Line,
   LineChart,
@@ -18,18 +28,19 @@ export interface BreadcrumbItem {
 export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
   return (
     <nav aria-label="breadcrumb" className="mb-2">
-      <ol className="breadcrumb mb-0" style={{ fontSize: '12px' }}>
+      <ol className="d-flex flex-wrap align-items-center gap-1 list-unstyled mb-0" style={{ fontSize: '12px' }}>
         {items.map((item, idx) => (
           <li
             key={idx}
-            className={`breadcrumb-item ${idx === items.length - 1 ? 'active' : ''}`}
+            className="d-inline-flex align-items-center gap-1"
           >
+            {idx > 0 && <ChevronRight size={13} color="#94A3B8" />}
             {item.href && idx !== items.length - 1 ? (
-              <Link to={item.href} className="text-decoration-none" style={{ color: 'var(--sochiot-blue)' }}>
+              <Link to={item.href} className="text-decoration-none fw-medium" style={{ color: 'var(--sochiot-blue)' }}>
                 {item.label}
               </Link>
             ) : (
-              <span className="text-secondary">{item.label}</span>
+              <span className="fw-medium" style={{ color: 'var(--sochiot-text-muted)' }}>{item.label}</span>
             )}
           </li>
         ))}
@@ -89,15 +100,26 @@ export function StatCard({
 
   return (
     <div className="sochiot-kpi-card">
-      <div className="d-flex justify-content-between align-items-start gap-2">
-        <span className="text-label-xs text-uppercase fw-semibold" style={{ letterSpacing: '0.04em', lineHeight: 1.3 }}>
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 3,
+          background: `linear-gradient(90deg, ${color} 0%, ${color}33 100%)`,
+          opacity: 0.85,
+        }}
+      />
+      <div className="d-flex justify-content-between align-items-start gap-2 pt-1">
+        <span className="text-label-xs text-uppercase fw-semibold" style={{ letterSpacing: '0.05em', lineHeight: 1.35 }}>
           {label}
         </span>
         <span
           className="d-inline-flex align-items-center justify-content-center rounded-3 border"
           style={{
-            width: 34,
-            height: 34,
+            width: 36,
+            height: 36,
             backgroundColor: `${color}12`,
             borderColor: `${color}28`,
             color,
@@ -108,7 +130,10 @@ export function StatCard({
         </span>
       </div>
       <div className="mt-2">
-        <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--sochiot-navy)', lineHeight: 1.15, letterSpacing: '-0.02em' }}>
+        <div
+          className="tabular-nums"
+          style={{ fontSize: 27, fontWeight: 700, color: 'var(--sochiot-navy)', lineHeight: 1.15, letterSpacing: '-0.025em' }}
+        >
           {value}
         </div>
         {sublabel && <div className="text-label-xs mt-1">{sublabel}</div>}
@@ -127,35 +152,57 @@ export function StatusBadge({
   size?: 'sm' | 'md';
 }) {
   const s = status.toUpperCase();
-  let bg = '#E2E8F0';
+  let bg = '#F1F5F9';
   let fg = '#334155';
+  let border = '#CBD5E1';
+  let dot = '#64748B';
 
   if (['ONLINE', 'CONNECTED', 'SYNCED', 'IN_SYNC', 'ACKED', 'INSTALLED', 'ACTIVE', 'GOOD', 'PUSHED', 'HEALTHY', 'OK'].includes(s)) {
-    bg = '#DCFCE7';
+    bg = '#ECFDF5';
     fg = '#15803D';
+    border = '#A7F3D0';
+    dot = '#16A34A';
   } else if (['PENDING', 'BUFFERING', 'RECONNECTING', 'QUEUED', 'SENT', 'DOWNLOADING', 'WARNING', 'PENDING_APPROVAL', 'RESYNC_PENDING'].includes(s)) {
-    bg = '#FEF3C7';
+    bg = '#FFFBEB';
     fg = '#B45309';
+    border = '#FDE68A';
+    dot = '#D97706';
   } else if (['OFFLINE', 'DISCONNECTED', 'FAILED', 'TIMEOUT', 'REFUSED', 'CRITICAL', 'ROLLED_BACK', 'AUTH_FAILED', 'BADCOMMUNICATIONERROR'].includes(s)) {
-    bg = '#FEE2E2';
+    bg = '#FEF2F2';
     fg = '#B91C1C';
+    border = '#FECACA';
+    dot = '#DC2626';
   } else if (['CLOUD_HOSTED', 'LOCAL_ON_PREM_ONLINE', 'INFO'].includes(s)) {
-    bg = '#E0F2FE';
+    bg = '#F0F9FF';
     fg = '#0369A1';
+    border = '#BAE6FD';
+    dot = '#0284C7';
   }
 
   return (
     <span
-      className="badge rounded-pill fw-semibold"
+      className="badge rounded-pill fw-semibold d-inline-flex align-items-center gap-1 tabular-nums"
       style={{
         backgroundColor: bg,
         color: fg,
-        fontSize: size === 'md' ? '13px' : '11px',
-        padding: size === 'md' ? '6px 12px' : '4px 9px',
+        border: `1px solid ${border}`,
+        fontSize: size === 'md' ? '12.5px' : '11px',
+        padding: size === 'md' ? '5px 11px' : '4px 9px',
         letterSpacing: '0.015em',
+        whiteSpace: 'nowrap',
+        lineHeight: 1.2,
       }}
     >
-      {label || status}
+      <span
+        style={{
+          width: size === 'md' ? 7 : 6,
+          height: size === 'md' ? 7 : 6,
+          borderRadius: '50%',
+          backgroundColor: dot,
+          flexShrink: 0,
+        }}
+      />
+      <span>{label || status}</span>
     </span>
   );
 }
@@ -210,13 +257,13 @@ export function SearchBar({
   placeholder?: string;
 }) {
   return (
-    <div className="input-group input-group-sm" style={{ maxWidth: 280 }}>
-      <span className="input-group-text bg-white border-end-0 text-secondary">
-        <i className="bi bi-search" />
+    <div className="input-group input-group-sm sochiot-search-group" style={{ maxWidth: 320 }}>
+      <span className="input-group-text text-secondary ps-3 pe-2">
+        <Search size={14} strokeWidth={2} />
       </span>
       <input
         type="search"
-        className="form-control border-start-0"
+        className="form-control ps-1 pe-3"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -336,8 +383,8 @@ export function ConfigurationDrawer({
             </h5>
             {subtitle && <div className="text-label-xs mt-1">{subtitle}</div>}
           </div>
-          <button type="button" className="btn btn-sm btn-light" onClick={onClose} aria-label="Close">
-            <i className="bi bi-x-lg" />
+          <button type="button" className="btn btn-sm btn-sochiot-outline sochiot-icon-btn" onClick={onClose} aria-label="Close">
+            <X size={16} />
           </button>
         </div>
         <div className="sochiot-drawer-body">{children}</div>
@@ -380,11 +427,11 @@ export function ConfirmationModal({
       <div className="modal-dialog modal-dialog-centered">
         <div className="modal-content border-0 shadow-sm" style={{ borderRadius: 12 }}>
           <div className="modal-header border-bottom">
-            <h6 className="modal-title fw-bold" style={{ color: 'var(--sochiot-navy)' }}>
-              {danger && <i className="bi bi-exclamation-triangle-fill text-danger me-2" />}
-              {title}
+            <h6 className="modal-title fw-bold d-flex align-items-center gap-2" style={{ color: 'var(--sochiot-navy)' }}>
+              {danger && <AlertTriangle size={17} color="#DC2626" />}
+              <span>{title}</span>
             </h6>
-            <button type="button" className="btn-close" onClick={onCancel} />
+            <button type="button" className="btn-close" onClick={onCancel} aria-label="Close" />
           </div>
           <div className="modal-body" style={{ fontSize: 13.5 }}>
             {message}
@@ -420,23 +467,30 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="text-center py-4 px-3">
+    <div
+      className="text-center py-5 px-3 rounded-3 border"
+      style={{ backgroundColor: '#FAFBFD', borderColor: 'var(--sochiot-border)', borderStyle: 'dashed' }}
+    >
       <div
-        className="d-inline-flex align-items-center justify-content-center rounded-circle mb-2 border"
+        className="d-inline-flex align-items-center justify-content-center rounded-3 mb-2 border"
         style={{
-          width: 46,
-          height: 46,
-          backgroundColor: '#F0F7FF',
-          borderColor: '#DCEBFA',
+          width: 48,
+          height: 48,
+          backgroundColor: '#EFF6FF',
+          borderColor: '#BFDBFE',
           color: 'var(--sochiot-blue)',
         }}
       >
-        {typeof icon === 'string' ? <i className={`bi ${icon}`} style={{ fontSize: 20 }} /> : icon}
+        {typeof icon === 'string' ? (
+          icon === 'bi-inbox' ? <Inbox size={20} /> : <i className={`bi ${icon}`} style={{ fontSize: 20 }} />
+        ) : (
+          icon
+        )}
       </div>
-      <div className="fw-semibold" style={{ fontSize: 13.5, color: 'var(--sochiot-navy)' }}>
+      <div className="fw-semibold" style={{ fontSize: 14, color: 'var(--sochiot-navy)' }}>
         {title}
       </div>
-      <div className="text-label-xs mt-1 mb-2">{message}</div>
+      <div className="text-label-xs mt-1 mb-3">{message}</div>
       {action}
     </div>
   );
@@ -450,9 +504,9 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-      <div>
-        <i className="bi bi-exclamation-octagon me-2" />
+    <div className="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 rounded-3">
+      <div className="d-flex align-items-center gap-2">
+        <AlertOctagon size={17} />
         <span>{message}</span>
       </div>
       {onRetry && (
@@ -469,7 +523,10 @@ export function LoadingSkeleton({ rows = 4 }: { rows?: number }) {
     <div className="placeholder-glow py-3">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="mb-2">
-          <span className="placeholder col-12 rounded-2" style={{ height: 28, opacity: 0.25 }} />
+          <span
+            className="placeholder col-12 rounded-3"
+            style={{ height: 34, opacity: 0.16, backgroundColor: '#94A3B8' }}
+          />
         </div>
       ))}
     </div>
@@ -491,8 +548,8 @@ export function JsonViewer({ data, title }: { data: unknown; title?: string }) {
       <div className="d-flex justify-content-between align-items-center mb-2">
         {title ? <span className="card-title-sm">{title}</span> : <span />}
         <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={handleCopy}>
-          <i className={`bi ${copied ? 'bi-check2' : 'bi-clipboard'} me-1`} />
-          {copied ? 'Copied' : 'Copy JSON'}
+          {copied ? <Check size={14} color="#16A36A" /> : <Copy size={14} />}
+          <span>{copied ? 'Copied' : 'Copy JSON'}</span>
         </button>
       </div>
       <pre className="sochiot-code-box mb-0">{formatted}</pre>

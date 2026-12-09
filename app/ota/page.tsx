@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Archive, Rocket } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { EmptyState, FilterDropdown, PageHeader, StatusBadge } from '@/components/ui/Primitives';
@@ -121,7 +122,7 @@ export default function OtaFirmwarePage() {
           className={`btn btn-link text-decoration-none sochiot-tab-link ${activeTab === 'REPO' ? 'active' : ''}`}
           onClick={() => setActiveTab('REPO')}
         >
-          <i className="bi bi-archive" />
+          <Archive size={15} />
           <span>1. Firmware Repository</span>
         </button>
         <button
@@ -129,7 +130,7 @@ export default function OtaFirmwarePage() {
           className={`btn btn-link text-decoration-none sochiot-tab-link ${activeTab === 'ROLLOUT' ? 'active' : ''}`}
           onClick={() => setActiveTab('ROLLOUT')}
         >
-          <i className="bi bi-rocket-takeoff" />
+          <Rocket size={15} />
           <span>2. Rollout Campaigns & Progress</span>
         </button>
       </div>

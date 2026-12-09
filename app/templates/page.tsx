@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowUpRight, Plus, Trash2 } from 'lucide-react';
 import { PROTOCOL_TYPES, TEMPLATE_CATEGORIES } from '@sochiot/shared';
 import { apiFetch } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
@@ -67,12 +68,19 @@ export default function TemplatesPage() {
       key: 'actions',
       header: 'Actions',
       render: (t) => (
-        <div className="d-flex gap-1">
+        <div className="d-flex align-items-center gap-1">
           <Link to={`/templates/${t.id}`} className="btn btn-sm btn-sochiot-primary">
-            Open Builder
+            <span>Open Builder</span>
+            <ArrowUpRight size={13} />
           </Link>
-          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setDeleteTarget(t)}>
-            <i className="bi bi-trash" />
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger sochiot-icon-btn"
+            aria-label={`Delete ${t.name}`}
+            title="Delete Template"
+            onClick={() => setDeleteTarget(t)}
+          >
+            <Trash2 size={14} />
           </button>
         </div>
       ),
@@ -86,8 +94,8 @@ export default function TemplatesPage() {
         subtitle="Reusable equipment register, object, and tag blueprints across Modbus, BACnet, OPC UA, I/O, and 3rd-Party MQTT"
         actions={
           <button type="button" className="btn btn-sm btn-sochiot-primary" onClick={() => setShowCreate(true)}>
-            <i className="bi bi-plus-lg me-1" />
-            New Template
+            <Plus size={15} />
+            <span>New Template</span>
           </button>
         }
       />

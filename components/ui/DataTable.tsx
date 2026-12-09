@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { EmptyState, ErrorState, LoadingSkeleton, SearchBar } from './Primitives';
 
 export interface DataTableColumn<T> {
@@ -94,7 +95,7 @@ export function DataTable<T extends Record<string, any>>({
         <EmptyState title={emptyTitle} message={emptyMessage} />
       ) : (
         <>
-          <div className="table-responsive">
+          <div className="sochiot-table-wrap">
             <table className="table sochiot-table">
               <thead>
                 <tr>
@@ -102,12 +103,21 @@ export function DataTable<T extends Record<string, any>>({
                     <th
                       key={col.key}
                       onClick={() => col.sortable && toggleSort(col.key)}
+                      className={col.sortable ? 'sortable-th' : undefined}
                       style={{ cursor: col.sortable ? 'pointer' : 'default' }}
                     >
                       <span className="d-inline-flex align-items-center gap-1">
-                        {col.header}
-                        {col.sortable && sortKey === col.key && (
-                          <i className={`bi bi-caret-${sortDir === 'asc' ? 'up' : 'down'}-fill`} />
+                        <span>{col.header}</span>
+                        {col.sortable && (
+                          sortKey === col.key ? (
+                            sortDir === 'asc' ? (
+                              <ArrowUp size={12} color="var(--sochiot-blue)" />
+                            ) : (
+                              <ArrowDown size={12} color="var(--sochiot-blue)" />
+                            )
+                          ) : (
+                            <ArrowUpDown size={11} color="#94A3B8" />
+                          )
                         )}
                       </span>
                     </th>
@@ -128,29 +138,39 @@ export function DataTable<T extends Record<string, any>>({
             </table>
           </div>
 
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-            <span className="text-label-xs">
-              Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length}
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-1">
+            <span className="text-label-xs tabular-nums">
+              Showing <strong style={{ color: 'var(--sochiot-navy)' }}>{(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)}</strong> of {filtered.length}
             </span>
-            <div className="btn-group btn-group-sm">
+            <div className="d-flex align-items-center gap-2">
               <button
                 type="button"
-                className="btn btn-sochiot-outline"
+                className="btn btn-sm btn-sochiot-outline"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
-                Previous
+                <ChevronLeft size={14} />
+                <span>Previous</span>
               </button>
-              <button type="button" className="btn btn-sochiot-outline" disabled>
+              <span
+                className="px-3 py-1 rounded-3 border fw-semibold tabular-nums"
+                style={{
+                  fontSize: 12,
+                  backgroundColor: '#F8FAFC',
+                  borderColor: 'var(--sochiot-border)',
+                  color: 'var(--sochiot-navy)',
+                }}
+              >
                 Page {safePage} / {totalPages}
-              </button>
+              </span>
               <button
                 type="button"
-                className="btn btn-sochiot-outline"
+                className="btn btn-sm btn-sochiot-outline"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               >
-                Next
+                <span>Next</span>
+                <ChevronRight size={14} />
               </button>
             </div>
           </div>
