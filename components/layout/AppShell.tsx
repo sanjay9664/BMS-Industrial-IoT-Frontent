@@ -6,10 +6,13 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Cpu,
   FileCode2,
   Info,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -33,12 +36,7 @@ import {
   StatusBadge,
 } from '@/components/ui/Primitives';
 
-/**
- * STRICT PRD REQUIREMENT:
- * Exactly SIX independent top-level Sidebar navigation entries.
- */
-const SIDEBAR_ITEMS = [
-  { label: 'Dashboard', href: '/dashboard', Icon: LayoutDashboard },
+const DEVICE_ASSET_ITEMS = [
   { label: 'Clusters', href: '/clusters', Icon: Server },
   { label: 'Hardware Models', href: '/hardware-models', Icon: Cpu },
   { label: 'Device Templates', href: '/templates', Icon: FileCode2 },
@@ -52,6 +50,10 @@ export function AppSidebar() {
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
+  const isDeviceAssetRoute = DEVICE_ASSET_ITEMS.some(
+    ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
+  );
+  const [deviceAssetsOpen, setDeviceAssetsOpen] = useState(true);
 
   return (
     <>
@@ -107,21 +109,53 @@ export function AppSidebar() {
               Platform Core
             </div>
           )}
-          {SIDEBAR_ITEMS.map(({ label, href, Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`);
-            return (
-              <Link
-                key={href}
-                to={href}
-                title={sidebarCollapsed ? label : undefined}
-                className={`sochiot-nav-link ${active ? 'active' : ''}`}
-                onClick={() => setSidebarOpen(false)}
-              >
-                <Icon size={18} strokeWidth={active ? 2.2 : 1.9} />
-                {!sidebarCollapsed && <span>{label}</span>}
-              </Link>
-            );
-          })}
+          <Link
+            to="/dashboard"
+            title={sidebarCollapsed ? 'Dashboard' : undefined}
+            className={`sochiot-nav-link ${pathname === '/dashboard' || pathname.startsWith('/dashboard/') ? 'active' : ''}`}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <LayoutDashboard size={18} strokeWidth={pathname === '/dashboard' ? 2.2 : 1.9} />
+            {!sidebarCollapsed && <span>Dashboard</span>}
+          </Link>
+
+          <div className="sochiot-nav-group">
+            <button
+              type="button"
+              aria-expanded={deviceAssetsOpen}
+              title={sidebarCollapsed ? 'Device & Assets' : undefined}
+              className={`sochiot-nav-link sochiot-nav-group-btn ${isDeviceAssetRoute ? 'group-active' : ''}`}
+              onClick={() => setDeviceAssetsOpen((open) => !open)}
+            >
+              <span className="d-flex align-items-center gap-3 overflow-hidden">
+                <Layers size={18} strokeWidth={isDeviceAssetRoute ? 2.2 : 1.9} />
+                {!sidebarCollapsed && <span>Device &amp; Assets</span>}
+              </span>
+              {!sidebarCollapsed && (
+                deviceAssetsOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />
+              )}
+            </button>
+
+            {deviceAssetsOpen && (
+              <div className="sochiot-nav-submenu">
+                {DEVICE_ASSET_ITEMS.map(({ label, href, Icon }) => {
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <Link
+                      key={href}
+                      to={href}
+                      title={sidebarCollapsed ? label : undefined}
+                      className={`sochiot-nav-link sochiot-nav-sublink ${active ? 'active' : ''}`}
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <Icon size={16} strokeWidth={active ? 2.2 : 1.9} />
+                      {!sidebarCollapsed && <span>{label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         <div
