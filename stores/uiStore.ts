@@ -8,11 +8,16 @@ export interface ToastMessage {
 }
 
 export interface AuthUser {
-  userId: string;
-  tenantId: string;
+  id?: string;
+  userId?: string;
+  tenantId?: string | null;
   email: string;
   name: string;
-  role: 'ADMIN' | 'ENGINEER' | 'OPERATOR' | 'VIEWER';
+  role: string;
+  permissions?: string[];
+  scopeType?: string | null;
+  scopeId?: string | null;
+  accessibleSites?: any[];
 }
 
 interface UiState {

@@ -60,18 +60,8 @@ export default function EventExplorerPage() {
     queryFn: () => apiFetch(`/events?${queryParams}`),
   });
 
-  const handleExport = async (format: 'csv' | 'xlsx') => {
-    const token = getStoredToken();
-    const res = await fetch(`${getApiBaseUrl()}/events/export?format=${format}&${queryParams}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sochiot-events.${format}`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExport = async (_format: 'csv' | 'xlsx') => {
+    await apiFetch('/events/export');
   };
 
   const clusters = clustersData?.items || [];

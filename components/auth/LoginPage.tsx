@@ -12,19 +12,17 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react';
-import { apiFetch, setStoredToken } from '@/lib/api';
+import { loginWithPassword } from '@/lib/auth';
 import { useUiStore } from '@/stores/uiStore';
 
 const REMEMBER_EMAIL_KEY = 'sochiot_remember_email';
-const DEMO_EMAIL = 'admin@sochiot.com';
-const DEMO_PASSWORD = 'SochIoT@2026!';
 
 export function LoginPage() {
   const setUser = useUiStore((s) => s.setUser);
   const addToast = useUiStore((s) => s.addToast);
 
-  const [email, setEmail] = useState(DEMO_EMAIL);
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
@@ -60,10 +58,7 @@ export function LoginPage() {
     setError(null);
 
     try {
-      const res = await apiFetch<{ token: string; user: any }>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: trimmedEmail, password }),
-      });
+      const res = await loginWithPassword(trimmedEmail, password);
 
       try {
         if (rememberMe) {
@@ -75,7 +70,6 @@ export function LoginPage() {
         // ignore storage errors
       }
 
-      setStoredToken(res.token);
       setUser(res.user);
       addToast({
         type: 'success',
@@ -83,7 +77,7 @@ export function LoginPage() {
         message: `Welcome back, ${res.user?.name || 'Administrator'}`,
       });
     } catch (err: any) {
-      if (err?.code === 'BACKEND_UNREACHABLE') {
+      if (err?.code === 'AUTH_BACKEND_UNREACHABLE') {
         setError('Unable to reach the authentication service right now. Please try again shortly.');
       } else {
         setError(err?.message || 'Invalid credentials. Please verify your email and password.');
@@ -576,31 +570,6 @@ export function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Divider + Visible Control Room Access Credentials */}
-          <div className="d-flex align-items-center gap-2 my-3">
-            <div className="flex-grow-1 border-top" style={{ borderColor: '#E2ECF7' }} />
-            <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '0.08em', color: '#94A3B8' }}>
-              CREDENTIALS
-            </span>
-            <div className="flex-grow-1 border-top" style={{ borderColor: '#E2ECF7' }} />
-          </div>
-
-          <button
-            type="button"
-            className="sochiot-cred-pill w-100 d-flex align-items-center justify-content-center gap-2 border"
-            onClick={() => {
-              setEmail(DEMO_EMAIL);
-              setPassword(DEMO_PASSWORD);
-              setError(null);
-            }}
-            title="Click to autofill default credentials"
-          >
-            <ShieldCheck size={14} color="#087DE0" className="flex-shrink-0" />
-            <span className="fw-medium text-truncate">
-              {DEMO_EMAIL} <span className="text-muted mx-1">/</span> {DEMO_PASSWORD}
-            </span>
-          </button>
         </div>
       </main>
     </div>

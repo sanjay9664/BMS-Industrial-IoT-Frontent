@@ -23,7 +23,14 @@ import {
   X,
 } from 'lucide-react';
 import { LoginPage } from '@/components/auth/LoginPage';
-import { apiFetch, getStoredToken, setStoredToken } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import {
+  clearStoredSession,
+  ensureValidAccessToken,
+  fetchCurrentUser,
+  getStoredSession,
+  logoutSession,
+} from '@/lib/auth';
 import { useUiStore } from '@/stores/uiStore';
 import { useRealtimeWebSocket } from '@/hooks/useWebSocket';
 import {
@@ -157,8 +164,7 @@ export function AppHeader() {
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
   const [refreshing, setRefreshing] = useState(false);
-  const serverMode =
-    (import.meta as any).env?.VITE_SERVER_MODE || 'CLOUD_HOSTED';
+  const serverMode = 'UNCONFIGURED';
 
   const handleGlobalRefresh = async () => {
     setRefreshing(true);
@@ -234,8 +240,8 @@ export function AppHeader() {
             <button
               type="button"
               className="btn btn-sm btn-sochiot-outline py-1 px-2"
-              onClick={() => {
-                setStoredToken(null);
+              onClick={async () => {
+                await logoutSession();
                 queryClient.clear();
                 setUser(null);
               }}
@@ -345,15 +351,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const onUnauth = () => setUser(null);
     window.addEventListener('sochiot:unauthorized', onUnauth);
 
-    const token = getStoredToken();
-    if (!token) {
+    const session = getStoredSession();
+    if (!session) {
       setChecking(false);
     } else {
-      apiFetch('/auth/me')
+      ensureValidAccessToken()
+        .then((token) => (token ? fetchCurrentUser() : Promise.reject(new Error('No valid token'))))
         .then((u) => setUser(u))
-        .catch(() => setStoredToken(null))
+        .catch(() => clearStoredSession())
         .finally(() => setChecking(false));
     }
+
     return () => window.removeEventListener('sochiot:unauthorized', onUnauth);
   }, [setUser]);
 
