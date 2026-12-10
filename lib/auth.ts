@@ -1,5 +1,5 @@
 import { ApiError } from '@/lib/api';
-import type { AuthUser } from '@/stores/uiStore';
+import { useUiStore, type AuthUser } from '@/stores/uiStore';
 
 const SESSION_KEY = 'bms_auth_session';
 const REFRESH_BUFFER_MS = 60_000;
@@ -21,6 +21,7 @@ export interface LoginResponse {
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
+const inFlightGets = new Map<string, Promise<unknown>>();
 
 export function getAuthApiUrl(): string {
   return (import.meta as any).env?.VITE_AUTH_API_URL || 'http://localhost:3001/api/v1';
@@ -129,9 +130,7 @@ export async function refreshAccessToken(): Promise<string | null> {
       return nextSession.accessToken;
     } catch {
       clearStoredSession();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('sochiot:unauthorized'));
-      }
+      useUiStore.getState().setUser(null);
       return null;
     } finally {
       refreshInFlight = null;
@@ -156,43 +155,73 @@ export async function authFetch<T = any>(
   options: RequestInit = {},
   retryOn401 = true
 ): Promise<T> {
-  const isPublicAuth = path === '/auth/login' || path === '/auth/refresh';
-  const token = isPublicAuth ? null : await ensureValidAccessToken();
-
-  const makeRequest = async (bearerToken: string | null) => {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...((options.headers as Record<string, string>) || {}),
-    };
-    if (bearerToken) {
-      headers['Authorization'] = `Bearer ${bearerToken}`;
-    }
-
-    try {
-      return await fetch(`${getAuthApiUrl()}${path}`, {
-        ...options,
-        credentials: 'include',
-        headers,
-      });
-    } catch {
-      throw new ApiError(
-        0,
-        'AUTH_BACKEND_UNREACHABLE',
-        `Cannot reach Auth Service (${getAuthApiUrl()}). Make sure ismartaccess_bms_backend is running.`
-      );
-    }
-  };
-
-  let res = await makeRequest(token);
-
-  if (res.status === 401 && retryOn401 && !isPublicAuth) {
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      res = await makeRequest(newToken);
-    }
+  const method = (options.method || 'GET').toUpperCase();
+  if (method === 'GET' && !options.signal) {
+    const existing = inFlightGets.get(path);
+    if (existing) return existing as Promise<T>;
   }
 
-  return parseAuthResponse<T>(res);
+  const execute = async (): Promise<T> => {
+    const isPublicAuth = path === '/auth/login' || path === '/auth/refresh' || path === '/health';
+    const token = isPublicAuth ? null : await ensureValidAccessToken();
+
+    const makeRequest = async (bearerToken: string | null) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...((options.headers as Record<string, string>) || {}),
+      };
+      if (bearerToken) {
+        headers['Authorization'] = `Bearer ${bearerToken}`;
+      }
+
+      try {
+        return await fetch(`${getAuthApiUrl()}${path}`, {
+          ...options,
+          credentials: 'include',
+          headers,
+        });
+      } catch {
+        throw new ApiError(
+          0,
+          'AUTH_BACKEND_UNREACHABLE',
+          `Cannot reach Auth Service (${getAuthApiUrl()}). Make sure ismartaccess_bms_backend is running.`
+        );
+      }
+    };
+
+    let res = await makeRequest(token);
+
+    if (res.status === 401 && retryOn401 && !isPublicAuth) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        res = await makeRequest(newToken);
+      }
+    }
+
+    return parseAuthResponse<T>(res);
+  };
+
+  if (method === 'GET' && !options.signal) {
+    const promise = execute().finally(() => {
+      inFlightGets.delete(path);
+    });
+    inFlightGets.set(path, promise);
+    return promise;
+  }
+
+  return execute();
+}
+
+export async function checkAuthHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${getAuthApiUrl()}/health`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<LoginResponse> {

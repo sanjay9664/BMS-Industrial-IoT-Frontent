@@ -33,6 +33,7 @@ import {
 } from '@/lib/auth';
 import { useUiStore } from '@/stores/uiStore';
 import { useRealtimeWebSocket } from '@/hooks/useWebSocket';
+import { useBackendConnection } from '@/hooks/useBackendConnection';
 import {
   ConfigurationDrawer,
   ConnectionIndicator,
@@ -160,6 +161,7 @@ export function AppHeader() {
   const queryClient = useQueryClient();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const wsConnected = useUiStore((s) => s.wsConnected);
+  const backendConnected = useUiStore((s) => s.backendConnected);
   const lastWsEventAt = useUiStore((s) => s.lastWsEventAt);
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
@@ -188,6 +190,7 @@ export function AppHeader() {
         </button>
 
         <StatusBadge status={serverMode} label={serverMode.replace(/_/g, ' ')} />
+        <ConnectionIndicator connected={backendConnected} label={backendConnected ? 'Auth API Live' : 'Auth API Offline'} />
         <ConnectionIndicator connected={wsConnected} label={wsConnected ? 'WS Live' : 'WS Reconnecting'} />
 
         <span
@@ -341,29 +344,36 @@ function GlobalPinMapDrawer() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
   const [checking, setChecking] = useState(true);
 
   useRealtimeWebSocket();
+  useBackendConnection();
 
   useEffect(() => {
-    const onUnauth = () => setUser(null);
-    window.addEventListener('sochiot:unauthorized', onUnauth);
-
     const session = getStoredSession();
     if (!session) {
       setChecking(false);
-    } else {
-      ensureValidAccessToken()
-        .then((token) => (token ? fetchCurrentUser() : Promise.reject(new Error('No valid token'))))
-        .then((u) => setUser(u))
-        .catch(() => clearStoredSession())
-        .finally(() => setChecking(false));
+      return;
     }
 
-    return () => window.removeEventListener('sochiot:unauthorized', onUnauth);
+    ensureValidAccessToken()
+      .then((token) => (token ? fetchCurrentUser() : Promise.reject(new Error('No valid token'))))
+      .then((u) => setUser(u))
+      .catch(() => {
+        clearStoredSession();
+        setUser(null);
+      })
+      .finally(() => setChecking(false));
   }, [setUser]);
+
+  useEffect(() => {
+    if (!user) {
+      queryClient.clear();
+    }
+  }, [user, queryClient]);
 
   if (checking) {
     return (

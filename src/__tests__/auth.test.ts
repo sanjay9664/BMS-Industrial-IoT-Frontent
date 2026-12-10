@@ -117,4 +117,23 @@ describe('BMS Auth & Session Storage', () => {
     expect(getStoredSession()?.accessToken).toBe('access-2');
     expect(getStoredSession()?.refreshToken).toBe('refresh-2');
   });
+
+  it('deduplicates concurrent identical GET requests (connection caching)', async () => {
+    setStoredSession({
+      accessToken: 'valid-access',
+      refreshToken: 'refresh-1',
+      expiresAt: Date.now() + 600_000,
+    });
+
+    let getCount = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      getCount += 1;
+      return jsonResponse({ success: true, data: { id: 'u1' } });
+    });
+
+    const [a, b] = await Promise.all([authFetch('/auth/me'), authFetch('/auth/me')]);
+    expect(a).toEqual({ id: 'u1' });
+    expect(b).toEqual({ id: 'u1' });
+    expect(getCount).toBe(1);
+  });
 });

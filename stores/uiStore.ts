@@ -33,6 +33,8 @@ interface UiState {
 
   wsConnected: boolean;
   setWsConnected: (connected: boolean) => void;
+  backendConnected: boolean;
+  setBackendConnected: (connected: boolean) => void;
   lastWsEventAt: string | null;
   setLastWsEventAt: (ts: string) => void;
 
@@ -57,6 +59,8 @@ export const useUiStore = create<UiState>((set) => ({
 
   wsConnected: false,
   setWsConnected: (wsConnected) => set({ wsConnected }),
+  backendConnected: false,
+  setBackendConnected: (backendConnected) => set({ backendConnected }),
   lastWsEventAt: null,
   setLastWsEventAt: (lastWsEventAt) => set({ lastWsEventAt }),
 
