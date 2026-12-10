@@ -469,6 +469,41 @@ a:focus-visible {
   height: 20px;
 }
 
+.sochiot-nav-group-btn {
+  width: calc(100% - 20px);
+  background: transparent;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sochiot-nav-group-btn.group-active {
+  background: rgba(6, 159, 240, 0.12);
+  border-color: rgba(56, 189, 248, 0.22);
+  color: #FFFFFF;
+}
+
+.sochiot-nav-submenu {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+}
+
+.sochiot-nav-sublink {
+  padding: 8px 14px 8px 34px;
+  margin: 2px 10px;
+  font-size: 13px;
+}
+
+.sochiot-sidebar.collapsed .sochiot-nav-group-btn {
+  width: auto;
+  justify-content: center;
+}
+
+.sochiot-sidebar.collapsed .sochiot-nav-sublink {
+  padding: 9px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .sochiot-sidebar,
