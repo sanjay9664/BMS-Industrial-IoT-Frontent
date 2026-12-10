@@ -27,7 +27,14 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shaking, setShaking] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const triggerError = (message: string) => {
+    setError(message);
+    setShaking(false);
+    requestAnimationFrame(() => setShaking(true));
+  };
 
   useEffect(() => {
     try {
@@ -46,11 +53,11 @@ export function LoginPage() {
     const trimmedEmail = email.trim();
 
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError('Please enter a valid email address.');
+      triggerError('Please enter a valid email address.');
       return;
     }
     if (password.length < 4) {
-      setError('Please enter your password (minimum 4 characters).');
+      triggerError('Please enter your password (minimum 4 characters).');
       return;
     }
 
@@ -78,9 +85,9 @@ export function LoginPage() {
       });
     } catch (err: any) {
       if (err?.code === 'AUTH_BACKEND_UNREACHABLE') {
-        setError('Unable to reach the authentication service right now. Please try again shortly.');
+        triggerError('Unable to reach the authentication service right now. Please try again shortly.');
       } else {
-        setError(err?.message || 'Invalid credentials. Please verify your email and password.');
+        triggerError(err?.message || 'Invalid credentials. Please verify your email and password.');
       }
     } finally {
       setLoading(false);
@@ -413,7 +420,10 @@ export function LoginPage() {
 
       {/* RIGHT SIDE: Elevated Login Card with Top Lock Emblem */}
       <main className="sochiot-wave-right">
-        <div className="sochiot-login-card-elevated">
+        <div
+          className={`sochiot-login-card-elevated${shaking ? ' sochiot-login-shake' : ''}`}
+          onAnimationEnd={() => setShaking(false)}
+        >
           {/* Top Floating Blue Lock Emblem */}
           <div className="sochiot-lock-badge" aria-hidden="true">
             <Lock size={23} strokeWidth={2.2} />
