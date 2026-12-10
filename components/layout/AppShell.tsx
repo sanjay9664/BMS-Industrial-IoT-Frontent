@@ -324,7 +324,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
-  const [checking, setChecking] = useState(true);
+  const initialSession = getStoredSession();
+  const [checking, setChecking] = useState(Boolean(initialSession && !initialSession.user));
 
   useRealtimeWebSocket();
 
@@ -335,8 +336,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    if (session.user && !user) {
+      setUser(session.user);
+    }
+
     ensureValidAccessToken()
-      .then((token) => (token ? fetchCurrentUser() : Promise.reject(new Error('No valid token'))))
+      .then((token) => {
+        if (!token) return Promise.reject(new Error('No valid token'));
+        return session.user ? session.user : fetchCurrentUser();
+      })
       .then((u) => setUser(u))
       .catch(() => {
         clearStoredSession();

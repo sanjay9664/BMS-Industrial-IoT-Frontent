@@ -24,7 +24,11 @@ let refreshInFlight: Promise<string | null> | null = null;
 const inFlightGets = new Map<string, Promise<unknown>>();
 
 export function getAuthApiUrl(): string {
-  return (import.meta as any).env?.VITE_AUTH_API_URL || 'http://localhost:3001/api/v1';
+  const url = (import.meta as any).env?.VITE_AUTH_API_URL;
+  if (!url) {
+    throw new ApiError(500, 'ENV_NOT_CONFIGURED', 'VITE_AUTH_API_URL is not set in .env');
+  }
+  return String(url).replace(/\/+$/, '');
 }
 
 function getStorage(): Storage | null {

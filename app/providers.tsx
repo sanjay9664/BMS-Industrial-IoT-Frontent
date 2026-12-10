@@ -15,7 +15,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
             refetchOnReconnect: true,
             refetchIntervalInBackground: false,
             retry: (failureCount, error) => {
-              if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
+              if (
+                error instanceof ApiError &&
+                (error.code === 'BACKEND_NOT_CONFIGURED' ||
+                  (error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429))
+              ) {
                 return false;
               }
               return failureCount < 2;

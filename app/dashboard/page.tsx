@@ -63,7 +63,6 @@ export default function DashboardPage() {
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['dashboard', filters],
     queryFn: () => apiFetch(`/dashboard/overview${queryStr ? `?${queryStr}` : ''}`),
-    refetchInterval: 15000,
   });
 
   const { data: tenants = [] } = useQuery({
