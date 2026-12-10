@@ -162,7 +162,7 @@ export async function authFetch<T = any>(
   }
 
   const execute = async (): Promise<T> => {
-    const isPublicAuth = path === '/auth/login' || path === '/auth/refresh' || path === '/health';
+    const isPublicAuth = path === '/auth/login' || path === '/auth/refresh';
     const token = isPublicAuth ? null : await ensureValidAccessToken();
 
     const makeRequest = async (bearerToken: string | null) => {
@@ -210,18 +210,6 @@ export async function authFetch<T = any>(
   }
 
   return execute();
-}
-
-export async function checkAuthHealth(): Promise<boolean> {
-  try {
-    const res = await fetch(`${getAuthApiUrl()}/health`, {
-      method: 'GET',
-      credentials: 'include',
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<LoginResponse> {

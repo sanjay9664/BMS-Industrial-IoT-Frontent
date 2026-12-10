@@ -6,7 +6,6 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
-  Clock,
   Cpu,
   FileCode2,
   Info,
@@ -33,12 +32,9 @@ import {
 } from '@/lib/auth';
 import { useUiStore } from '@/stores/uiStore';
 import { useRealtimeWebSocket } from '@/hooks/useWebSocket';
-import { useBackendConnection } from '@/hooks/useBackendConnection';
 import {
   ConfigurationDrawer,
-  ConnectionIndicator,
   PinMapPreview,
-  StatusBadge,
 } from '@/components/ui/Primitives';
 
 /**
@@ -160,13 +156,9 @@ export function AppSidebar() {
 export function AppHeader() {
   const queryClient = useQueryClient();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
-  const wsConnected = useUiStore((s) => s.wsConnected);
-  const backendConnected = useUiStore((s) => s.backendConnected);
-  const lastWsEventAt = useUiStore((s) => s.lastWsEventAt);
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
   const [refreshing, setRefreshing] = useState(false);
-  const serverMode = 'UNCONFIGURED';
 
   const handleGlobalRefresh = async () => {
     setRefreshing(true);
@@ -188,21 +180,6 @@ export function AppHeader() {
         >
           <Menu size={16} />
         </button>
-
-        <StatusBadge status={serverMode} label={serverMode.replace(/_/g, ' ')} />
-        <ConnectionIndicator connected={backendConnected} label={backendConnected ? 'Auth API Live' : 'Auth API Offline'} />
-        <ConnectionIndicator connected={wsConnected} label={wsConnected ? 'WS Live' : 'WS Reconnecting'} />
-
-        <span
-          className="d-none d-md-inline-flex align-items-center gap-1 text-label-xs px-2 py-1 rounded-pill border bg-light"
-          style={{ borderColor: 'var(--sochiot-border)' }}
-        >
-          <Clock size={12} />
-          <span>
-            Last Event:{' '}
-            {lastWsEventAt ? new Date(lastWsEventAt).toLocaleTimeString() : 'Listening'}
-          </span>
-        </span>
       </div>
 
       <div className="d-flex align-items-center gap-2">
@@ -350,7 +327,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [checking, setChecking] = useState(true);
 
   useRealtimeWebSocket();
-  useBackendConnection();
 
   useEffect(() => {
     const session = getStoredSession();
