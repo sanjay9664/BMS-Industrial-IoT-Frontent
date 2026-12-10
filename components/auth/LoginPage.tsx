@@ -84,7 +84,7 @@ export function LoginPage() {
         message: `Welcome back, ${res.user?.name || 'Administrator'}`,
       });
     } catch (err: any) {
-      if (err?.code === 'AUTH_BACKEND_UNREACHABLE') {
+      if (err?.code === 'BACKEND_UNREACHABLE' || err?.code === 'AUTH_BACKEND_UNREACHABLE') {
         triggerError('Unable to reach the authentication service right now. Please try again shortly.');
       } else {
         triggerError(err?.message || 'Invalid credentials. Please verify your email and password.');

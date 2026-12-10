@@ -31,7 +31,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, configFetch } from '@/lib/api';
 import {
   EmptyState,
   ErrorState,
@@ -46,6 +46,13 @@ import { FleetDeploymentMap } from '@/components/dashboard/FleetDeploymentMap';
 const PIE_COLORS = ['#16A36A', '#DC4545'];
 const BAR_COLOR = '#069FF0';
 
+function asList<T = any>(res: any): T[] {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(res?.data)) return res.data;
+  return [];
+}
+
 export default function DashboardPage() {
   const [filters, setFilters] = useState({
     tenantId: '',
@@ -56,29 +63,167 @@ export default function DashboardPage() {
     syncState: '',
   });
 
-  const queryStr = new URLSearchParams(
-    Object.entries(filters).filter(([, v]) => Boolean(v))
-  ).toString();
+  const { data: tenantsRaw } = useQuery({
+    queryKey: ['tenants'],
+    queryFn: () => apiFetch('/tenants').catch(() => []),
+  });
+  const tenants = useMemo(() => asList(tenantsRaw), [tenantsRaw]);
+
+  const { data: sitesRaw, error: sitesError } = useQuery({
+    queryKey: ['sites'],
+    queryFn: () => apiFetch('/sites'),
+  });
+  const sites = useMemo(() => asList(sitesRaw), [sitesRaw]);
+
+  const { data: hwModelsRaw } = useQuery({
+    queryKey: ['hardware-models'],
+    queryFn: () => configFetch('/catalog/hardware-models').catch(() => []),
+  });
+  const hwModels = useMemo(() => asList(hwModelsRaw), [hwModelsRaw]);
+
+  const targetSites = useMemo(() => {
+    return sites.filter((s: any) => {
+      if (filters.tenantId && String(s.tenantId) !== String(filters.tenantId)) return false;
+      if (filters.locationId && String(s.id) !== String(filters.locationId)) return false;
+      return true;
+    });
+  }, [sites, filters.tenantId, filters.locationId]);
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
-    queryKey: ['dashboard', filters],
-    queryFn: () => apiFetch(`/dashboard/overview${queryStr ? `?${queryStr}` : ''}`),
+    queryKey: ['dashboard', targetSites.map((s: any) => s.id), filters],
+    enabled: sites.length > 0 || Boolean(sitesError),
+    queryFn: async () => {
+      const siteResults = await Promise.allSettled(
+        targetSites.slice(0, 20).map(async (site: any) => {
+          const res = await configFetch(`/sites/${site.id}/gateways`);
+          return asList(res).map((g: any) => ({ ...g, site }));
+        })
+      );
+
+      let gateways = siteResults.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+
+      if (filters.hardwareModelId) {
+        gateways = gateways.filter(
+          (g: any) => String(g.hardwareModelId || g.hardwareRevisionId || '') === filters.hardwareModelId
+        );
+      }
+      if (filters.status) {
+        gateways = gateways.filter(
+          (g: any) => String(g.status || '').toUpperCase() === filters.status
+        );
+      }
+      if (filters.syncState) {
+        gateways = gateways.filter((g: any) => {
+          const pending = Boolean(g.resyncRequired || g.pinmapResyncRequired || g.syncState === 'RESYNC_PENDING');
+          return filters.syncState === 'RESYNC_PENDING' ? pending : !pending;
+        });
+      }
+
+      const onlineCount = gateways.filter((g: any) => String(g.status || '').toUpperCase() === 'ONLINE').length;
+      const offlineCount = gateways.length - onlineCount;
+      const pendingList = gateways.filter(
+        (g: any) => Boolean(g.resyncRequired || g.pinmapResyncRequired || g.syncState === 'RESYNC_PENDING')
+      );
+      const totalDevices = gateways.reduce(
+        (acc: number, g: any) => acc + Number(g.deviceCount ?? g.subDeviceCount ?? 0),
+        0
+      );
+
+      return {
+        kpis: {
+          totalClusters: gateways.length,
+          onlineClusters: onlineCount,
+          offlineClusters: offlineCount,
+          totalDevices,
+          pendingResync: pendingList.length,
+          activeAlarms: 0,
+          sdBackfillQueue: 0,
+        },
+        distributions: {
+          gatewayStatus:
+            gateways.length > 0
+              ? [
+                  { name: 'Online', value: onlineCount },
+                  { name: 'Offline', value: offlineCount },
+                ]
+              : [],
+          deviceByProtocol: [],
+        },
+        deploymentMap: {
+          sites: targetSites.map((s: any) => {
+            const siteGateways = gateways.filter((g: any) => String(g.site?.id) === String(s.id));
+            return {
+              id: String(s.id),
+              code: s.code || String(s.id),
+              name: s.name,
+              siteType: s.siteType || 'BUILDING',
+              city: s.city ?? null,
+              address: s.address ?? null,
+              latitude: s.latitude ?? null,
+              longitude: s.longitude ?? null,
+              clusterCount: siteGateways.length,
+              onlineClusterCount: siteGateways.filter(
+                (g: any) => String(g.status || '').toUpperCase() === 'ONLINE'
+              ).length,
+              deviceCount: siteGateways.reduce(
+                (acc: number, g: any) => acc + Number(g.deviceCount ?? g.subDeviceCount ?? 0),
+                0
+              ),
+            };
+          }),
+          markers: gateways
+            .filter((g: any) => g.site?.latitude != null && g.site?.longitude != null)
+            .map((g: any) => ({
+              gatewayUuid: String(g.id || g.gatewayId || g.uuid || ''),
+              name: g.name,
+              hwId: g.hardwareIdentity || g.hwId || '—',
+              status: g.status || 'OFFLINE',
+              hardwareModel: g.hardwareModel?.modelCode || g.hardwareKey || '—',
+              networkMode: g.networkMode || 'ETHERNET',
+              enabledProtocols: Array.isArray(g.enabledProtocols) ? g.enabledProtocols : [],
+              locationId: String(g.site.id),
+              locationName: g.site.name,
+              locationCode: g.site.code || String(g.site.id),
+              city: g.site.city ?? null,
+              siteType: g.site.siteType || 'BUILDING',
+              latitude: g.site.latitude,
+              longitude: g.site.longitude,
+              ipAddress: g.ipAddress ?? null,
+              signalRssiDbm: g.signalRssiDbm ?? null,
+              lastSeenAt: g.lastSeenAt || g.updatedAt || null,
+              deviceCount: Number(g.deviceCount ?? g.subDeviceCount ?? 0),
+              devices: [],
+            })),
+        },
+        recentActivity: gateways.slice(0, 10).map((g: any) => ({
+          gatewayUuid: g.id || g.gatewayId || g.uuid,
+          name: g.name,
+          hwId: g.hardwareIdentity || g.hwId || '—',
+          hardwareModel: g.hardwareModel?.modelCode || g.hardwareKey || '—',
+          location: g.site?.name || '—',
+          status: g.status || 'OFFLINE',
+          lastSeenAt: g.lastSeenAt || g.updatedAt || null,
+        })),
+        pendingSyncList: pendingList.slice(0, 10).map((g: any) => ({
+          gatewayUuid: g.id || g.gatewayId || g.uuid,
+          name: g.name,
+          hwId: g.hardwareIdentity || g.hwId || '—',
+          resyncRequired: Boolean(g.resyncRequired),
+          pinmapResyncRequired: Boolean(g.pinmapResyncRequired),
+          appliedSettingsVersion: g.appliedSettingsVersion ?? 0,
+          settingsVersion: g.settingsVersion ?? 0,
+          appliedPinMapVersion: g.appliedPinMapVersion ?? 0,
+          pinMapVersion: g.pinMapVersion ?? 0,
+        })),
+        recentAlarms: [],
+        latestHealthSummary: [],
+      };
+    },
   });
 
-  const { data: tenants = [] } = useQuery({
-    queryKey: ['tenants'],
-    queryFn: () => apiFetch('/auth/tenants'),
-  });
-  const { data: locations = [] } = useQuery({
-    queryKey: ['locations'],
-    queryFn: () => apiFetch('/locations'),
-  });
-  const { data: hwModels = [] } = useQuery({
-    queryKey: ['hardware-models'],
-    queryFn: () => apiFetch('/hardware-models'),
-  });
+  const locations = sites;
 
-  const sStatus = data?.serverStatus;
+  const sStatus: any = null;
   const kpis = data?.kpis;
   const gatewayDist = useMemo(() => data?.distributions?.gatewayStatus || [], [data]);
   const totalGatewaysInDonut = useMemo(
@@ -240,7 +385,12 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {error && <ErrorState message={(error as Error).message} onRetry={() => refetch()} />}
+      {(sitesError || error) && (
+        <ErrorState
+          message={((sitesError || error) as Error).message}
+          onRetry={() => refetch()}
+        />
+      )}
 
       {isLoading ? (
         <LoadingSkeleton rows={6} />
@@ -288,7 +438,7 @@ export default function DashboardPage() {
               value={kpis?.activeAlarms ?? 0}
               sublabel="Unacknowledged Alerts"
               icon={<Bell size={17} />}
-              tone={kpis?.activeAlarms > 0 ? 'danger' : 'success'}
+              tone={(kpis?.activeAlarms ?? 0) > 0 ? 'danger' : 'success'}
             />
             <StatCard
               label="SD Backfill Queue"
@@ -574,11 +724,11 @@ export default function DashboardPage() {
               <div className="sochiot-card h-100">
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <div className="d-flex align-items-center gap-2">
-                    <Bell size={16} color={kpis?.activeAlarms > 0 ? '#DC4545' : '#16A36A'} />
+                    <Bell size={16} color={(kpis?.activeAlarms ?? 0) > 0 ? '#DC4545' : '#16A36A'} />
                     <h2 className="section-heading">Recent Alarms</h2>
                   </div>
                   <StatusBadge
-                    status={kpis?.activeAlarms > 0 ? 'CRITICAL' : 'OK'}
+                    status={(kpis?.activeAlarms ?? 0) > 0 ? 'CRITICAL' : 'OK'}
                     label={`${kpis?.activeAlarms ?? 0} Active`}
                   />
                 </div>

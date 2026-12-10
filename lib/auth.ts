@@ -157,11 +157,13 @@ export async function ensureValidAccessToken(): Promise<string | null> {
 export async function authFetch<T = any>(
   path: string,
   options: RequestInit = {},
-  retryOn401 = true
+  retryOn401 = true,
+  baseUrl: string = getAuthApiUrl()
 ): Promise<T> {
+  const fullUrl = `${baseUrl.replace(/\/+$/, '')}${path}`;
   const method = (options.method || 'GET').toUpperCase();
   if (method === 'GET' && !options.signal) {
-    const existing = inFlightGets.get(path);
+    const existing = inFlightGets.get(fullUrl);
     if (existing) return existing as Promise<T>;
   }
 
@@ -171,7 +173,7 @@ export async function authFetch<T = any>(
 
     const makeRequest = async (bearerToken: string | null) => {
       const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
+        ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...((options.headers as Record<string, string>) || {}),
       };
       if (bearerToken) {
@@ -179,7 +181,7 @@ export async function authFetch<T = any>(
       }
 
       try {
-        return await fetch(`${getAuthApiUrl()}${path}`, {
+        return await fetch(fullUrl, {
           ...options,
           credentials: 'include',
           headers,
@@ -187,8 +189,8 @@ export async function authFetch<T = any>(
       } catch {
         throw new ApiError(
           0,
-          'AUTH_BACKEND_UNREACHABLE',
-          `Cannot reach Auth Service (${getAuthApiUrl()}). Make sure ismartaccess_bms_backend is running.`
+          'BACKEND_UNREACHABLE',
+          `Cannot reach backend service (${baseUrl}).`
         );
       }
     };
@@ -207,9 +209,9 @@ export async function authFetch<T = any>(
 
   if (method === 'GET' && !options.signal) {
     const promise = execute().finally(() => {
-      inFlightGets.delete(path);
+      inFlightGets.delete(fullUrl);
     });
-    inFlightGets.set(path, promise);
+    inFlightGets.set(fullUrl, promise);
     return promise;
   }
 

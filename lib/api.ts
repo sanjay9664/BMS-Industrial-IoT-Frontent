@@ -1,4 +1,4 @@
-import { clearStoredSession, getStoredSession } from '@/lib/auth';
+import { authFetch, clearStoredSession, getAuthApiUrl, getStoredSession } from '@/lib/auth';
 
 export class ApiError extends Error {
   constructor(
@@ -21,17 +21,43 @@ export function setStoredToken(token: string | null) {
   }
 }
 
-export async function apiFetch<T = any>(
-  _path: string,
-  _options: RequestInit & { isMultipart?: boolean } = {}
-): Promise<T> {
-  throw new ApiError(
-    503,
-    'BACKEND_NOT_CONFIGURED',
-    'Backend API is not configured yet.'
-  );
+function getEnvUrl(key: string, label: string): string {
+  const url = (import.meta as any).env?.[key];
+  if (!url) {
+    throw new ApiError(500, 'ENV_NOT_CONFIGURED', `${label} (${key}) is not set in .env`);
+  }
+  return String(url).replace(/\/+$/, '');
 }
 
-export function getApiBaseUrl() {
-  return '';
+export function getApiBaseUrl(): string {
+  return getAuthApiUrl();
+}
+
+export function getConfigEngineUrl(): string {
+  return getEnvUrl('VITE_CONFIG_ENGINE_URL', 'Config Engine URL');
+}
+
+export function getEventEngineUrl(): string {
+  return getEnvUrl('VITE_EVENT_ENGINE_URL', 'Event Engine URL');
+}
+
+export async function apiFetch<T = any>(
+  path: string,
+  options: RequestInit & { isMultipart?: boolean } = {}
+): Promise<T> {
+  return authFetch<T>(path, options, true, getAuthApiUrl());
+}
+
+export async function configFetch<T = any>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  return authFetch<T>(path, options, true, getConfigEngineUrl());
+}
+
+export async function eventFetch<T = any>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  return authFetch<T>(path, options, true, getEventEngineUrl());
 }
