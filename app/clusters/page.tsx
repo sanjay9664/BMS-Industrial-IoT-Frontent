@@ -14,8 +14,16 @@ import {
   Wifi,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { useUiStore } from '@/stores/uiStore';
+import { DEFAULT_MQTT_PROFILE_ID, DEFAULT_MQTT_TOPICS, DEFAULT_MQTT_TOPIC_STATUS, useUiStore } from '@/stores/uiStore';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
+import {
+  MqttCredentialSelect,
+  MqttTopicFields,
+  ThirdPartyMqttEntry,
+  ThirdPartyMqttSection,
+  collectUsedMqttProfileIds,
+  resolveMqttProfilePayload,
+} from '@/components/mqtt/MqttConfigFields';
 import {
   CLUSTER_PROTOCOL_DROPDOWN_OPTIONS,
   ConfigurationDrawer,
@@ -31,6 +39,7 @@ import {
 export default function ClustersPage() {
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
+  const mqttProfiles = useUiStore((s) => s.mqttProfiles);
 
   const [showCreate, setShowCreate] = useState(false);
   const [showWifiPwd, setShowWifiPwd] = useState(false);
@@ -56,12 +65,10 @@ export default function ClustersPage() {
     enableLocalRuleEngine: true,
     scheduledRestartTime: '',
     isVirtualLocalServer: false,
-    customTopics: {
-      event: 'event/logging',
-      bulk: 'event/bulk',
-      health: 'device/health',
-      status: 'hardware/status',
-    },
+    mqttProfileId: DEFAULT_MQTT_PROFILE_ID,
+    customTopics: { ...DEFAULT_MQTT_TOPICS },
+    topicStatus: { ...DEFAULT_MQTT_TOPIC_STATUS },
+    thirdPartyMqttConfigs: [] as ThirdPartyMqttEntry[],
   });
 
   const { data: clustersData, isLoading, error, refetch } = useQuery({
@@ -86,14 +93,28 @@ export default function ClustersPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      apiFetch('/clusters', {
+    mutationFn: () => {
+      const primaryMeta = resolveMqttProfilePayload(DEFAULT_MQTT_PROFILE_ID, mqttProfiles);
+      const thirdPartyPayload = form.thirdPartyMqttConfigs.map((entry) => ({
+        id: entry.id,
+        ...resolveMqttProfilePayload(entry.mqttProfileId, mqttProfiles),
+        topics: entry.topics,
+        topicStatus: entry.topicStatus,
+      }));
+      return apiFetch('/clusters', {
         method: 'POST',
         body: JSON.stringify({
           ...form,
+          customTopics: {
+            ...form.customTopics,
+            topicStatus: form.topicStatus,
+            ...primaryMeta,
+            thirdPartyMqttConfigs: thirdPartyPayload,
+          },
           scheduledRestartTime: form.scheduledRestartTime || null,
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['clusters'] });
       setShowCreate(false);
@@ -623,22 +644,31 @@ export default function ClustersPage() {
             MQTT Topic Overrides (Advanced)
           </button>
           {showTopics && (
-            <div className="row g-2 mt-1">
-              {(['event', 'bulk', 'health', 'status'] as const).map((k) => (
-                <div key={k} className="col-6">
-                  <label className="text-label-xs text-uppercase">{k} Topic</label>
-                  <input
-                    className="form-control form-control-sm font-monospace"
-                    value={form.customTopics[k]}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        customTopics: { ...form.customTopics, [k]: e.target.value },
-                      })
-                    }
-                  />
-                </div>
-              ))}
+            <div className="sochiot-mqtt-panel mt-2">
+              <div className="mb-3">
+                <MqttCredentialSelect
+                  lockedDefault
+                  value={DEFAULT_MQTT_PROFILE_ID}
+                />
+              </div>
+              <div className="pt-2 border-top">
+                <MqttTopicFields
+                  colClass="col-12"
+                  value={form.customTopics}
+                  onChange={(customTopics) => setForm({ ...form, customTopics })}
+                  statusValue={form.topicStatus}
+                  onStatusChange={(topicStatus) => setForm({ ...form, topicStatus })}
+                />
+              </div>
+              <ThirdPartyMqttSection
+                topicColClass="col-12"
+                entries={form.thirdPartyMqttConfigs}
+                disabledProfileIds={collectUsedMqttProfileIds({
+                  primaryProfileId: form.mqttProfileId,
+                  clusters,
+                })}
+                onChange={(thirdPartyMqttConfigs) => setForm({ ...form, thirdPartyMqttConfigs })}
+              />
             </div>
           )}
         </div>

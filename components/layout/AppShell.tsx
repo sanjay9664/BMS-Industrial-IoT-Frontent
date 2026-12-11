@@ -18,6 +18,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Radio,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -42,6 +43,7 @@ const DEVICE_ASSET_ITEMS = [
   { label: 'Device Templates', href: '/templates', Icon: FileCode2 },
   { label: 'OTA Firmware', href: '/ota', Icon: UploadCloud },
   { label: 'Event Explorer', href: '/events', Icon: Activity },
+  { label: 'MQTT Config', href: '/mqtt-config', Icon: Radio },
 ] as const;
 
 export function AppSidebar() {

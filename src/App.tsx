@@ -16,6 +16,7 @@ import TemplatesPage from '@/app/templates/page';
 import TemplateBuilderPage from '@/app/templates/[id]/page';
 import OtaPage from '@/app/ota/page';
 import EventExplorerPage from '@/app/events/page';
+import MqttConfigPage from '@/app/mqtt-config/page';
 
 function ClusterDefaultRedirect() {
   const { uuid } = useParams<{ uuid: string }>();
@@ -43,6 +44,7 @@ export function App() {
       <Route path="/templates/:id" element={<TemplateBuilderPage />} />
       <Route path="/ota" element={<OtaPage />} />
       <Route path="/events" element={<EventExplorerPage />} />
+      <Route path="/mqtt-config" element={<MqttConfigPage />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );

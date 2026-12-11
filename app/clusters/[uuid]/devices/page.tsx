@@ -2,8 +2,14 @@ import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
-import { useUiStore } from '@/stores/uiStore';
+import { DEFAULT_MQTT_TOPICS, DEFAULT_MQTT_TOPIC_STATUS, useUiStore } from '@/stores/uiStore';
 import { ClusterWorkspaceShell } from '@/components/cluster/ClusterWorkspaceShell';
+import {
+  MqttCredentialSelect,
+  MqttTopicFields,
+  collectUsedMqttProfileIds,
+  resolveMqttProfilePayload,
+} from '@/components/mqtt/MqttConfigFields';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import {
   ConfigurationDrawer,
@@ -16,6 +22,7 @@ export default function ClusterDevicesPage() {
   const { uuid = '' } = useParams<{ uuid: string }>();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
+  const mqttProfiles = useUiStore((s) => s.mqttProfiles);
 
   const [showAdd, setShowAdd] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
@@ -38,6 +45,10 @@ export default function ClusterDevicesPage() {
     opcuaEndpointId: '',
     opcuaNodePrefix: 'ns=2;s=Line1.',
     payloadFormat: 'JSON' as 'JSON' | 'HEX' | 'CSV',
+    thirdPartyDeviceId: '',
+    mqttProfileId: '',
+    mqttTopics: { ...DEFAULT_MQTT_TOPICS },
+    mqttTopicStatus: { ...DEFAULT_MQTT_TOPIC_STATUS },
     mappings: [{ incomingPath: '$.telemetry.v_r', templateFieldName: 'avg_voltage_ll', mappingType: 'JSONPATH' }],
   });
 
@@ -69,6 +80,12 @@ export default function ClusterDevicesPage() {
     queryFn: () => apiFetch(`/comms/opcua/endpoints?clusterUuid=${uuid}`),
   });
 
+  const { data: allClustersData } = useQuery({
+    queryKey: ['clusters'],
+    queryFn: () => apiFetch('/clusters?pageSize=200'),
+  });
+  const allClusters = allClustersData?.items || [];
+
   const selectedTemplate = templates.find((t: any) => t.id === form.templateId);
 
   const getTemplatesForMode = (mode: 'NATIVE' | 'LAN_BMS' | 'THIRD_PARTY') => {
@@ -96,6 +113,16 @@ export default function ClusterDevicesPage() {
     }));
   };
 
+  const openDrawerForMode = (mode: 'NATIVE' | 'LAN_BMS' | 'THIRD_PARTY') => {
+    const allowed = getTemplatesForMode(mode);
+    setForm((prev) => ({
+      ...prev,
+      onboardingMode: mode,
+      templateId: allowed.some((t: any) => t.id === prev.templateId) ? prev.templateId : '',
+    }));
+    setShowAdd(true);
+  };
+
   const createMutation = useMutation({
     mutationFn: () => {
       const proto = selectedTemplate?.protocol || 'MODBUS_RTU';
@@ -117,6 +144,14 @@ export default function ClusterDevicesPage() {
         } else if (proto === 'OPC_UA') {
           protocolBinding = { endpointId: form.opcuaEndpointId, nodePrefix: form.opcuaNodePrefix };
         }
+      } else if (form.onboardingMode === 'THIRD_PARTY') {
+        protocolBinding = {
+          ...(form.thirdPartyDeviceId.trim() ? { deviceId: form.thirdPartyDeviceId.trim() } : {}),
+          payloadFormat: form.payloadFormat,
+          ...resolveMqttProfilePayload(form.mqttProfileId, mqttProfiles),
+          mqttTopics: form.mqttTopics,
+          mqttTopicStatus: form.mqttTopicStatus,
+        };
       }
 
       return apiFetch(`/clusters/${uuid}/devices`, {
@@ -126,7 +161,12 @@ export default function ClusterDevicesPage() {
           name: form.name,
           templateId: form.templateId,
           saveIntervalOverrideSec: form.saveIntervalOverrideSec ? Number(form.saveIntervalOverrideSec) : null,
-          hwId: form.onboardingMode === 'NATIVE' ? form.hwId || undefined : undefined,
+          hwId:
+            form.onboardingMode === 'NATIVE'
+              ? form.hwId || undefined
+              : form.onboardingMode === 'THIRD_PARTY'
+                ? form.thirdPartyDeviceId.trim() || undefined
+                : undefined,
           protocolBinding,
           payloadFormat: form.payloadFormat,
           mappings: form.mappings,
@@ -137,10 +177,16 @@ export default function ClusterDevicesPage() {
       queryClient.invalidateQueries({ queryKey: ['cluster-devices', uuid] });
       queryClient.invalidateQueries({ queryKey: ['cluster', uuid] });
       setShowAdd(false);
+      setForm((prev) => ({
+        ...prev,
+        mqttProfileId: '',
+        thirdPartyDeviceId: '',
+      }));
       if (res.oneTimePassword) {
         setIssuedSecret({
           deviceName: res.device.name,
           deviceUuid: res.device.deviceUuid,
+          ...(res.device.hwId ? { deviceId: res.device.hwId } : {}),
           oneTimePassword: res.oneTimePassword,
         });
       }
@@ -267,10 +313,24 @@ export default function ClusterDevicesPage() {
           onRetry={() => refetch()}
           searchPlaceholder="Search device name, UUID, address..."
           toolbarRight={
-            <button type="button" className="btn btn-sm btn-sochiot-primary" onClick={() => setShowAdd(true)}>
-              <i className="bi bi-plus-lg me-1" />
-              Add Device
-            </button>
+            <div className="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-sm btn-sochiot-outline"
+                onClick={() => openDrawerForMode('THIRD_PARTY')}
+              >
+                <i className="bi bi-broadcast me-1" />
+                Add Third Party
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-sochiot-primary"
+                onClick={() => openDrawerForMode('NATIVE')}
+              >
+                <i className="bi bi-plus-lg me-1" />
+                Add Device
+              </button>
+            </div>
           }
         />
       </div>
@@ -329,7 +389,7 @@ export default function ClusterDevicesPage() {
             </h6>
 
             <div className="mb-3">
-              <label className="form-label fw-medium">Native Device Name *</label>
+              <label className="form-label fw-medium">Device Name *</label>
               <input
                 className="form-control bg-white"
                 value={form.name}
@@ -556,13 +616,13 @@ export default function ClusterDevicesPage() {
 
             <div className="row g-2 mb-3">
               <div className="col-8">
-                <label className="form-label fw-medium">Target Telemetry Schema Template *</label>
+                <label className="form-label fw-medium">Device Template *</label>
                 <select
                   className="form-select bg-white"
                   value={form.templateId}
                   onChange={(e) => setForm({ ...form, templateId: e.target.value })}
                 >
-                  <option value="">Select Target Schema Template...</option>
+                  <option value="">Select Device Template...</option>
                   {modeTemplates.map((t: any) => (
                     <option key={t.id} value={t.id}>
                       {t.name} ({t.protocol})
@@ -582,15 +642,50 @@ export default function ClusterDevicesPage() {
               </div>
             </div>
 
+            <div className="sochiot-mqtt-panel mb-3">
+              <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>MQTT Credential &amp; Topic Configuration</h6>
+              <div className="mb-3">
+                <MqttCredentialSelect
+                  includeDefault={false}
+                  value={form.mqttProfileId}
+                  disabledProfileIds={collectUsedMqttProfileIds({
+                    existingDevices: devices,
+                    clusters: allClusters,
+                  })}
+                  onChange={(mqttProfileId) => setForm({ ...form, mqttProfileId })}
+                />
+              </div>
+              <div className="pt-2 border-top">
+                <MqttTopicFields
+                  colClass="col-12"
+                  value={form.mqttTopics}
+                  onChange={(mqttTopics) => setForm({ ...form, mqttTopics })}
+                  statusValue={form.mqttTopicStatus}
+                  onStatusChange={(mqttTopicStatus) => setForm({ ...form, mqttTopicStatus })}
+                />
+              </div>
+            </div>
+
             <div className="border rounded-3 p-3 bg-white">
               <h6 className="fw-bold mb-2" style={{ fontSize: 13 }}>MQTT Payload Ingestion Mapping</h6>
-              <div className="mb-2">
-                <label className="text-label-xs">Payload Format</label>
-                <select className="form-select form-select-sm" value={form.payloadFormat} onChange={(e) => setForm({ ...form, payloadFormat: e.target.value as any })}>
-                  <option value="JSON">JSON</option>
-                  <option value="HEX">Hex / Binary</option>
-                  <option value="CSV">CSV</option>
-                </select>
+              <div className="row g-2 mb-2">
+                <div className="col-6">
+                  <label className="text-label-xs">Device ID</label>
+                  <input
+                    className="form-control form-control-sm font-monospace"
+                    value={form.thirdPartyDeviceId}
+                    onChange={(e) => setForm({ ...form, thirdPartyDeviceId: e.target.value })}
+                    placeholder="e.g., INV-ROOF-01"
+                  />
+                </div>
+                <div className="col-6">
+                  <label className="text-label-xs">Payload Format</label>
+                  <select className="form-select form-select-sm" value={form.payloadFormat} onChange={(e) => setForm({ ...form, payloadFormat: e.target.value as any })}>
+                    <option value="JSON">JSON</option>
+                    <option value="HEX">Hex / Binary</option>
+                    <option value="CSV">CSV</option>
+                  </select>
+                </div>
               </div>
               {form.mappings.map((m, idx) => (
                 <div key={idx} className="row g-1 mb-1">
@@ -661,6 +756,26 @@ export default function ClusterDevicesPage() {
       >
         {thirdPartyModalDevice && (
           <div>
+            {thirdPartyModalDevice.protocolBindingJson?.mqttProfileName && (
+              <div className="mb-3">
+                <label className="text-label-xs">MQTT Credential Profile</label>
+                <input
+                  className="form-control bg-light"
+                  readOnly
+                  value={thirdPartyModalDevice.protocolBindingJson.mqttProfileName}
+                />
+              </div>
+            )}
+            {(thirdPartyModalDevice.hwId || thirdPartyModalDevice.protocolBindingJson?.deviceId) && (
+              <div className="mb-3">
+                <label className="text-label-xs">Device ID</label>
+                <input
+                  className="form-control font-monospace bg-light"
+                  readOnly
+                  value={thirdPartyModalDevice.hwId || thirdPartyModalDevice.protocolBindingJson?.deviceId}
+                />
+              </div>
+            )}
             <div className="mb-3">
               <label className="text-label-xs">Ingestion Topic</label>
               <input
