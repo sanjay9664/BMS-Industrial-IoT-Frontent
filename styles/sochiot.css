@@ -326,9 +326,49 @@ a:focus-visible {
 }
 
 .sochiot-sidebar-header {
-  border-color: rgba(148, 163, 184, 0.12) !important;
-  background: rgba(255, 255, 255, 0.02);
-  min-height: 66px;
+  position: relative;
+  border-color: rgba(148, 163, 184, 0.14) !important;
+  background:
+    radial-gradient(ellipse 85% 95% at 50% 45%, rgba(6, 199, 245, 0.13) 0%, rgba(6, 159, 240, 0.03) 58%, transparent 82%),
+    rgba(255, 255, 255, 0.02);
+  min-height: 76px;
+}
+
+.sochiot-sidebar-header::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(6, 199, 245, 0.45) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+.sochiot-brand-logo {
+  height: 48px;
+  width: auto;
+  max-width: 184px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 10px rgba(6, 199, 245, 0.16));
+  transition: transform 0.22s ease, filter 0.22s ease;
+}
+
+.sochiot-brand-link:hover .sochiot-brand-logo {
+  transform: translateY(-1px);
+  filter: drop-shadow(0 4px 14px rgba(6, 199, 245, 0.28));
+}
+
+.sochiot-favicon-circle {
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px rgba(6, 199, 245, 0.28), 0 4px 14px rgba(6, 199, 245, 0.22);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.sochiot-brand-link:hover .sochiot-favicon-circle {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 2px rgba(6, 199, 245, 0.48), 0 6px 18px rgba(6, 199, 245, 0.34);
 }
 
 .sochiot-sidebar-footer {

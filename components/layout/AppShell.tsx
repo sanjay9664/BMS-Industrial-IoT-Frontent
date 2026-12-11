@@ -73,28 +73,31 @@ export function AppSidebar() {
       )}
       <aside className={`sochiot-sidebar ${sidebarOpen ? 'open' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div
-          className="sochiot-sidebar-header px-3 py-2 d-flex align-items-center justify-content-between border-bottom"
+          className="sochiot-sidebar-header px-3 py-3 d-flex align-items-center justify-content-center position-relative border-bottom"
         >
-          <Link to="/dashboard" className="text-decoration-none d-flex align-items-center overflow-hidden">
+          <Link
+            to="/dashboard"
+            className="sochiot-brand-link text-decoration-none d-flex align-items-center justify-content-center overflow-hidden"
+          >
             {sidebarCollapsed ? (
               <img
-                src="/favicon.png"
+                src="/favicon.png?v=5"
                 alt="SochIoT"
-                className="rounded-3 flex-shrink-0"
-                style={{ width: 38, height: 38, objectFit: 'contain' }}
+                className="sochiot-favicon-circle flex-shrink-0"
+                style={{ width: 40, height: 40 }}
               />
             ) : (
               <img
                 src="/sochiot-logo.png"
                 alt="SochIoT — Be Smart Be Future Ready"
-                style={{ height: 48, width: 'auto', maxWidth: 186, objectFit: 'contain' }}
+                className="sochiot-brand-logo d-block mx-auto"
               />
             )}
           </Link>
 
           <button
             type="button"
-            className="btn btn-sm text-white d-lg-none p-1"
+            className="btn btn-sm text-white d-lg-none p-1 position-absolute end-0 me-2"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
           >
@@ -396,7 +399,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (checking) {
     return (
       <div className="min-vh-100 d-flex flex-column align-items-center justify-content-center gap-2" style={{ backgroundColor: 'var(--sochiot-bg)' }}>
-        <img src="/favicon.png" alt="SochIoT" style={{ width: 42, height: 42 }} className="rounded-3" />
+        <img src="/favicon.png?v=5" alt="SochIoT" style={{ width: 46, height: 46 }} className="sochiot-favicon-circle" />
         <div className="spinner-border spinner-border-sm text-primary mt-1" role="status" />
         <span className="text-label-xs">Loading SochIoT Control Room...</span>
       </div>

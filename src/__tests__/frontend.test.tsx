@@ -12,6 +12,7 @@ import {
   getSelectedCommsProtocol,
 } from '@/components/ui/Primitives';
 import { createClusterSchema, eventFieldSchema } from '@sochiot/shared';
+import { demoApiFetch, demoExportEventsCsv } from '@/lib/demoApi';
 
 describe('SochIoT UI Components & Schemas', () => {
   it('renders StatCard and StatusBadge accurately', () => {
@@ -84,4 +85,25 @@ describe('SochIoT UI Components & Schemas', () => {
     expect(screen.getByRole('button', { name: /BACnet/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /OPC UA/i })).toBeDisabled();
   });
+
+  it('supports standalone demo login, dashboard overview, and CSV export without backend', async () => {
+    const login = await demoApiFetch('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'admin@sochiot.com', password: 'SochIoT@2026!' }),
+    });
+    expect(login.token).toBeTruthy();
+    expect(login.user.email).toBe('admin@sochiot.com');
+
+    const overview = await demoApiFetch('/dashboard/overview');
+    expect(overview.kpis.totalClusters).toBeGreaterThan(0);
+    expect(overview.kpis.totalDevices).toBeGreaterThan(0);
+    expect(Array.isArray(overview.deploymentMap.markers[0].devices)).toBe(true);
+    expect(typeof overview.deploymentMap.sites[0].clusterCount).toBe('number');
+
+    const csv = demoExportEventsCsv('');
+    expect(csv).toContain('Timestamp,Device,ModuleId,Field,DisplayName,Value,Unit,Source');
+    expect(csv).toContain('Chiller Energy Meter 01');
+  });
 });
+
+
