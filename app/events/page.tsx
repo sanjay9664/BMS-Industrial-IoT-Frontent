@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileSpreadsheet } from 'lucide-react';
 import { EVENT_SOURCES } from '@sochiot/shared';
-import { apiFetch, getApiBaseUrl, getStoredToken } from '@/lib/api';
+import { apiFetch, getApiBaseUrl, getStoredToken, isStandaloneMode } from '@/lib/api';
+import { demoExportEventsCsv } from '@/lib/demoApi';
 import {
   DateRangePicker,
   EmptyState,
@@ -61,6 +62,18 @@ export default function EventExplorerPage() {
   });
 
   const handleExport = async (format: 'csv' | 'xlsx') => {
+    if (isStandaloneMode()) {
+      const csv = demoExportEventsCsv(queryParams);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sochiot-events.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
     const token = getStoredToken();
     const res = await fetch(`${getApiBaseUrl()}/events/export?format=${format}&${queryParams}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},

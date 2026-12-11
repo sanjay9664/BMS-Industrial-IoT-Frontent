@@ -1,5 +1,15 @@
-const API_BASE =
-  (import.meta as any).env?.VITE_API_URL || '/api/v1';
+import { demoApiFetch } from './demoApi';
+
+const EXPLICIT_API_URL = (import.meta as any).env?.VITE_API_URL as string | undefined;
+const USE_LIVE_BACKEND =
+  (import.meta as any).env?.VITE_USE_BACKEND === 'true' ||
+  (typeof EXPLICIT_API_URL === 'string' && /^https?:\/\//i.test(EXPLICIT_API_URL));
+
+const API_BASE = EXPLICIT_API_URL || '/api/v1';
+
+export function isStandaloneMode(): boolean {
+  return !USE_LIVE_BACKEND;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -27,6 +37,10 @@ export async function apiFetch<T = any>(
   path: string,
   options: RequestInit & { isMultipart?: boolean } = {}
 ): Promise<T> {
+  if (isStandaloneMode()) {
+    return demoApiFetch<T>(path, options);
+  }
+
   const token = getStoredToken();
   const headers: Record<string, string> = {
     ...(options.isMultipart ? {} : { 'Content-Type': 'application/json' }),

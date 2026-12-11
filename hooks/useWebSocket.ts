@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUiStore } from '@/stores/uiStore';
+import { isStandaloneMode } from '@/lib/api';
 
 const WS_URL =
   (import.meta as any).env?.VITE_WS_URL ||
@@ -17,6 +18,12 @@ export function useRealtimeWebSocket() {
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (isStandaloneMode()) {
+      setWsConnected(true);
+      setLastWsEventAt(new Date().toISOString());
+      return;
+    }
+
     let active = true;
 
     const connect = () => {
