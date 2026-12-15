@@ -1,51 +1,64 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
-import DashboardPage from '@/app/dashboard/page';
-import ClustersPage from '@/app/clusters/page';
-import ClusterSettingsPage from '@/app/clusters/[uuid]/settings/page';
-import ModbusRtuPage from '@/app/clusters/[uuid]/comms/modbus-rtu/page';
-import ModbusTcpPage from '@/app/clusters/[uuid]/comms/modbus-tcp/page';
-import BacnetCommsPage from '@/app/clusters/[uuid]/comms/bacnet/page';
-import OpcUaCommsPage from '@/app/clusters/[uuid]/comms/opcua/page';
-import ClusterDevicesPage from '@/app/clusters/[uuid]/devices/page';
-import ClusterRulesPage from '@/app/clusters/[uuid]/rules/page';
-import ClusterHealthPage from '@/app/clusters/[uuid]/health/page';
-import HardwareModelsPage from '@/app/hardware-models/page';
-import HardwareModelStudioPage from '@/app/hardware-models/[id]/page';
-import TemplatesPage from '@/app/templates/page';
-import TemplateBuilderPage from '@/app/templates/[id]/page';
-import OtaPage from '@/app/ota/page';
-import EventExplorerPage from '@/app/events/page';
-import MqttConfigPage from '@/app/mqtt-config/page';
+import { LoadingSkeleton } from '@/components/common/Primitives';
+import { NotFoundPage } from '@/components/layout/NotFoundPage';
+
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const ClustersPage = lazy(() => import('@/features/clusters/ClustersPage'));
+const ClusterSettingsPage = lazy(() => import('@/features/clusters/ClusterSettingsPage'));
+const ModbusRtuPage = lazy(() => import('@/features/clusters/comms/ModbusRtuPage'));
+const ModbusTcpPage = lazy(() => import('@/features/clusters/comms/ModbusTcpPage'));
+const BacnetCommsPage = lazy(() => import('@/features/clusters/comms/BacnetCommsPage'));
+const OpcUaCommsPage = lazy(() => import('@/features/clusters/comms/OpcUaCommsPage'));
+const ClusterDevicesPage = lazy(() => import('@/features/clusters/ClusterDevicesPage'));
+const ClusterRulesPage = lazy(() => import('@/features/clusters/ClusterRulesPage'));
+const ClusterHealthPage = lazy(() => import('@/features/clusters/ClusterHealthPage'));
+const HardwareModelsPage = lazy(() => import('@/features/hardware-models/HardwareModelsPage'));
+const HardwareModelStudioPage = lazy(() => import('@/features/hardware-models/HardwareModelStudioPage'));
+const TemplatesPage = lazy(() => import('@/features/templates/TemplatesPage'));
+const TemplateBuilderPage = lazy(() => import('@/features/templates/TemplateBuilderPage'));
+const OtaPage = lazy(() => import('@/features/ota/OtaFirmwarePage'));
+const EventExplorerPage = lazy(() => import('@/features/events/EventExplorerPage'));
+const MqttConfigPage = lazy(() => import('@/features/mqtt/MqttConfigPage'));
 
 function ClusterDefaultRedirect() {
   const { uuid } = useParams<{ uuid: string }>();
   return <Navigate to={`/clusters/${uuid}/settings`} replace />;
 }
 
+function RouteFallback() {
+  return (
+    <div className="sochiot-card">
+      <LoadingSkeleton rows={6} />
+    </div>
+  );
+}
+
 export function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/dashboard" element={<DashboardPage />} />
-      <Route path="/clusters" element={<ClustersPage />} />
-      <Route path="/clusters/:uuid" element={<ClusterDefaultRedirect />} />
-      <Route path="/clusters/:uuid/settings" element={<ClusterSettingsPage />} />
-      <Route path="/clusters/:uuid/comms/modbus-rtu" element={<ModbusRtuPage />} />
-      <Route path="/clusters/:uuid/comms/modbus-tcp" element={<ModbusTcpPage />} />
-      <Route path="/clusters/:uuid/comms/bacnet" element={<BacnetCommsPage />} />
-      <Route path="/clusters/:uuid/comms/opcua" element={<OpcUaCommsPage />} />
-      <Route path="/clusters/:uuid/devices" element={<ClusterDevicesPage />} />
-      <Route path="/clusters/:uuid/rules" element={<ClusterRulesPage />} />
-      <Route path="/clusters/:uuid/health" element={<ClusterHealthPage />} />
-      <Route path="/hardware-models" element={<HardwareModelsPage />} />
-      <Route path="/hardware-models/:id" element={<HardwareModelStudioPage />} />
-      <Route path="/templates" element={<TemplatesPage />} />
-      <Route path="/templates/:id" element={<TemplateBuilderPage />} />
-      <Route path="/ota" element={<OtaPage />} />
-      <Route path="/events" element={<EventExplorerPage />} />
-      <Route path="/mqtt-config" element={<MqttConfigPage />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/clusters" element={<ClustersPage />} />
+        <Route path="/clusters/:uuid" element={<ClusterDefaultRedirect />} />
+        <Route path="/clusters/:uuid/settings" element={<ClusterSettingsPage />} />
+        <Route path="/clusters/:uuid/comms/modbus-rtu" element={<ModbusRtuPage />} />
+        <Route path="/clusters/:uuid/comms/modbus-tcp" element={<ModbusTcpPage />} />
+        <Route path="/clusters/:uuid/comms/bacnet" element={<BacnetCommsPage />} />
+        <Route path="/clusters/:uuid/comms/opcua" element={<OpcUaCommsPage />} />
+        <Route path="/clusters/:uuid/devices" element={<ClusterDevicesPage />} />
+        <Route path="/clusters/:uuid/rules" element={<ClusterRulesPage />} />
+        <Route path="/clusters/:uuid/health" element={<ClusterHealthPage />} />
+        <Route path="/hardware-models" element={<HardwareModelsPage />} />
+        <Route path="/hardware-models/:id" element={<HardwareModelStudioPage />} />
+        <Route path="/templates" element={<TemplatesPage />} />
+        <Route path="/templates/:id" element={<TemplateBuilderPage />} />
+        <Route path="/ota" element={<OtaPage />} />
+        <Route path="/events" element={<EventExplorerPage />} />
+        <Route path="/mqtt-config" element={<MqttConfigPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
   );
 }
