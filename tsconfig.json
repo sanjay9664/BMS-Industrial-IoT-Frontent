@@ -15,10 +15,10 @@
     "incremental": true,
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["./*"],
+      "@/*": ["./src/*"],
       "@sochiot/shared": ["./src/shared/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "app/**/*.ts", "app/**/*.tsx", "components/**/*.ts", "components/**/*.tsx", "hooks/**/*.ts", "lib/**/*.ts", "stores/**/*.ts", "vite.config.ts", "vitest.config.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "vitest.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

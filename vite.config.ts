@@ -6,8 +6,21 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, '.'),
+      '@': path.resolve(__dirname, './src'),
       '@sochiot/shared': path.resolve(__dirname, './src/shared/index.ts'),
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-query': ['@tanstack/react-query', 'zustand', 'zod', 'react-hook-form'],
+          'vendor-charts': ['recharts'],
+          'vendor-maps': ['leaflet'],
+          'vendor-icons': ['lucide-react'],
+        },
+      },
     },
   },
   server: {

@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '@/styles/sochiot.css';
-import { Providers } from '@/app/providers';
+import { Providers } from './Providers';
 import { App } from './App';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
