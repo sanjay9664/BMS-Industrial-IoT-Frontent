@@ -7,7 +7,7 @@ const WS_URL =
   import.meta.env.VITE_WS_URL ||
   (typeof window !== 'undefined' && window.location?.host
     ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`
-    : 'ws://localhost:4000/ws');
+    : 'ws://localhost:8080/ws');
 
 interface RealtimeMessage {
   type?: string;
@@ -34,6 +34,28 @@ export function useRealtimeWebSocket() {
       setWsConnected(true);
       setLastWsEventAt(new Date().toISOString());
       return;
+    }
+
+    // When connected to sochiot-bms-infrastructure (Nginx + Socket.IO), probe gateway health cleanly
+    if (WS_URL.includes('/socket.io')) {
+      let active = true;
+      const probeGateway = async () => {
+        if (!active) return;
+        try {
+          const res = await fetch('/nginx-health');
+          if (!active) return;
+          setWsConnected(res.ok);
+          if (res.ok) setLastWsEventAt(new Date().toISOString());
+        } catch {
+          if (active) setWsConnected(false);
+        }
+      };
+      probeGateway();
+      const timer = setInterval(probeGateway, 15000);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
     }
 
     let active = true;

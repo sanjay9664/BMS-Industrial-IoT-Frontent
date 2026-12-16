@@ -12,7 +12,7 @@ import type {
   TemplateCategory,
 } from '@sochiot/shared';
 
-export type UserRole = 'ADMIN' | 'ENGINEER' | 'OPERATOR' | 'VIEWER';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'ENGINEER' | 'OPERATOR' | 'VIEWER' | string;
 
 export interface AuthUser {
   userId: string;

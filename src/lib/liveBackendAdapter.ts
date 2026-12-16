@@ -1,0 +1,679 @@
+import type {
+  AuthUser,
+  ClusterRecord,
+  DashboardOverviewResponse,
+  DecodedEventRow,
+  DeviceTemplateRecord,
+  HardwareModelSummary,
+  LocationSummary,
+  RawEventDocument,
+  TenantSummary,
+} from '@/types/domain';
+import { ApiError, getApiBaseUrl, getStoredToken, setStoredToken } from './api';
+
+const CONFIG_API_BASE = import.meta.env.VITE_CONFIG_API_URL || '/api/config/v1';
+const EVENT_API_BASE = import.meta.env.VITE_EVENT_API_URL || '/api/events/v1';
+
+interface RawHttpResult<T = unknown> {
+  ok: boolean;
+  status: number;
+  data: T;
+  errorCode?: string;
+  errorMessage?: string;
+  details?: unknown;
+}
+
+async function rawRequest<T = unknown>(
+  baseUrl: string,
+  path: string,
+  options: RequestInit & { isMultipart?: boolean } = {}
+): Promise<RawHttpResult<T>> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    ...(options.isMultipart ? {} : { 'Content-Type': 'application/json' }),
+    ...((options.headers as Record<string, string>) || {}),
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'BACKEND_UNREACHABLE',
+      `Cannot reach SochIoT Backend API (${baseUrl}). Ensure Docker services are running on port 8080.`
+    );
+  }
+
+  if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
+    setStoredToken(null);
+    window.dispatchEvent(new CustomEvent('sochiot:unauthorized'));
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    const text = await res.text();
+    return {
+      ok: res.ok,
+      status: res.status,
+      data: text as unknown as T,
+      errorCode: res.ok ? undefined : 'HTTP_ERROR',
+      errorMessage: res.ok ? undefined : `Request failed (${res.status})`,
+    };
+  }
+
+  const json = (await res.json()) as {
+    success?: boolean;
+    data?: T;
+    error?: { code?: string; message?: string; details?: unknown };
+  };
+
+  if (!res.ok || json.success === false) {
+    return {
+      ok: false,
+      status: res.status,
+      data: json.data as T,
+      errorCode: json?.error?.code || 'API_ERROR',
+      errorMessage: json?.error?.message || `Request failed (${res.status})`,
+      details: json?.error?.details,
+    };
+  }
+
+  return {
+    ok: true,
+    status: res.status,
+    data: (json.data !== undefined ? json.data : json) as T,
+  };
+}
+
+async function strictRequest<T = unknown>(
+  baseUrl: string,
+  path: string,
+  options?: RequestInit & { isMultipart?: boolean }
+): Promise<T> {
+  const r = await rawRequest<T>(baseUrl, path, options);
+  if (!r.ok) {
+    throw new ApiError(r.status, r.errorCode || 'API_ERROR', r.errorMessage || `Request failed (${r.status})`, r.details);
+  }
+  return r.data;
+}
+
+function normalizeUser(raw: Record<string, any>): AuthUser {
+  return {
+    userId: String(raw.id || raw.userId || ''),
+    tenantId: String(raw.tenantId || raw.scopeId || ''),
+    email: String(raw.email || ''),
+    name: String(raw.name || 'User'),
+    role: String(raw.role || 'VIEWER'),
+  };
+}
+
+function slugifyKey(raw: string, fallbackPrefix: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '')
+    .slice(0, 62);
+  return cleaned.length >= 2 ? cleaned : `${fallbackPrefix}-${Date.now().toString(36)}`;
+}
+
+function normalizeHardwareModel(item: Record<string, any>): HardwareModelSummary {
+  const key = String(item.key || item.modelCode || item.id || 'HW_MODEL');
+  return {
+    id: String(item.id || key),
+    name: String(item.name || key),
+    modelCode: String(item.modelCode || key.toUpperCase().replace(/[^A-Z0-9_]/g, '_')),
+    mcuFamily: String(item.mcuFamily || 'ESP32-WROOM-32'),
+    pcbRevision: String(item.pcbRevision || `Rev ${item.latestRevision || 1}.0`),
+    description: item.description ? String(item.description) : null,
+    pinMapVersion: Number(item.pinMapVersion ?? item.latestRevision ?? 1),
+    pinMappings: Array.isArray(item.pinMappings) ? item.pinMappings : [],
+    i2cExpanders: Array.isArray(item.i2cExpanders) ? item.i2cExpanders : [],
+    _count: item._count || { clusters: 0 },
+  };
+}
+
+function normalizeTemplate(item: Record<string, any>): DeviceTemplateRecord {
+  return {
+    id: String(item.id || item.key || ''),
+    name: String(item.name || item.key || 'Device Template'),
+    category: String(item.category || 'Energy Meter'),
+    protocol: String(item.protocol || 'MODBUS_RTU'),
+    description: item.description ? String(item.description) : null,
+    version: Number(item.version ?? item.latestRevision ?? 1),
+    isActive: item.status ? String(item.status).toUpperCase() !== 'RETIRED' : true,
+    updatedAt: String(item.updatedAt || item.createdAt || new Date().toISOString()),
+    modules: Array.isArray(item.modules) ? item.modules : [],
+    _count: item._count || { modules: 0, devices: 0 },
+  };
+}
+
+function normalizeGateway(item: Record<string, any>, site?: LocationSummary): ClusterRecord {
+  const uuid = String(item.id || item.gatewayUuid || '');
+  return {
+    gatewayUuid: uuid,
+    name: String(item.name || item.hardwareId || uuid),
+    hwId: String(item.hardwareId || item.hwId || uuid.slice(0, 12)),
+    hardwareModelId: String(item.hardwareModelId || item.hardwareRevisionId || ''),
+    hardwareModel: item.hardwareModel
+      ? normalizeHardwareModel(item.hardwareModel)
+      : {
+          id: String(item.hardwareRevisionId || 'hw-1'),
+          name: String(item.boardName || 'SochIoT Gateway'),
+          modelCode: String(item.modelCode || 'SOCHIOT_GW'),
+          mcuFamily: 'ESP32-WROOM-32',
+          pcbRevision: 'Rev 1.0',
+          pinMapVersion: 1,
+          pinMappings: [],
+        },
+    locationId: String(item.siteId ?? site?.id ?? '1'),
+    location: site || {
+      id: String(item.siteId ?? '1'),
+      code: `SITE-${item.siteId ?? '1'}`,
+      name: `Site ${item.siteId ?? '1'}`,
+      siteType: 'SITE',
+    },
+    status: String(item.status || item.connectivityState || 'OFFLINE').toUpperCase(),
+    networkMode: String(item.networkMode || 'ETHERNET'),
+    enabledProtocols: Array.isArray(item.enabledProtocols) ? item.enabledProtocols : ['MODBUS_RTU'],
+    maxSubDevices: Number(item.maxSubDevices ?? 32),
+    mqttSaveIntervalSec: Number(item.mqttSaveIntervalSec ?? 30),
+    healthReportIntervalSec: Number(item.healthReportIntervalSec ?? 300),
+    enableOnboardIo: Boolean(item.enableOnboardIo ?? true),
+    enableLocalRuleEngine: Boolean(item.enableLocalRuleEngine ?? true),
+    settingsVersion: Number(item.desiredReleaseVersion ?? item.settingsVersion ?? 1),
+    appliedSettingsVersion: Number(item.appliedReleaseVersion ?? item.appliedSettingsVersion ?? 1),
+    pinMapVersion: Number(item.pinMapVersion ?? 1),
+    appliedPinMapVersion: Number(item.appliedPinMapVersion ?? 1),
+    resyncRequired: Boolean(item.resyncRequired ?? false),
+    pinmapResyncRequired: Boolean(item.pinmapResyncRequired ?? false),
+    lastSeenAt: item.lastSeenAt || item.updatedAt || null,
+  };
+}
+
+async function fetchSites(bmsBase: string): Promise<LocationSummary[]> {
+  const res = await rawRequest<Array<Record<string, any>>>(bmsBase, '/sites');
+  if (!res.ok || !Array.isArray(res.data)) return [];
+  return res.data.map((s) => ({
+    id: String(s.id),
+    code: `SITE-${s.id}`,
+    name: String(s.name || `Site ${s.id}`),
+    siteType: 'SITE',
+    city: s.city ?? null,
+    address: s.address ?? null,
+    latitude: typeof s.latitude === 'number' ? s.latitude : null,
+    longitude: typeof s.longitude === 'number' ? s.longitude : null,
+  }));
+}
+
+async function fetchAllGateways(sites: LocationSummary[]): Promise<ClusterRecord[]> {
+  const targetSites = sites.length > 0 ? sites : [{ id: '1', code: 'SITE-1', name: 'Primary Site', siteType: 'SITE' }];
+  const lists = await Promise.all(
+    targetSites.map(async (site) => {
+      const [gwRes, claimRes] = await Promise.all([
+        rawRequest<{ items?: Array<Record<string, any>> }>(
+          CONFIG_API_BASE,
+          `/sites/${site.id}/gateways`
+        ),
+        rawRequest<{ items?: Array<Record<string, any>> }>(
+          CONFIG_API_BASE,
+          `/sites/${site.id}/gateway-claims`
+        ),
+      ]);
+      const gwItems = gwRes.ok && Array.isArray(gwRes.data?.items) ? gwRes.data.items : [];
+      const gateways = gwItems.map((gw) => normalizeGateway(gw, site));
+
+      const claimItems = claimRes.ok && Array.isArray(claimRes.data?.items) ? claimRes.data.items : [];
+      const pendingClaims = claimItems
+        .filter((cl) => String(cl.status || '').toLowerCase() === 'pending')
+        .map((cl) =>
+          normalizeGateway(
+            {
+              id: cl.id,
+              name: cl.name,
+              hardwareId: cl.hardwareIdentity,
+              siteId: cl.siteId || site.id,
+              status: 'PENDING_APPROVAL',
+              lastSeenAt: cl.createdAt,
+            },
+            site
+          )
+        );
+
+      return [...gateways, ...pendingClaims];
+    })
+  );
+  return lists.flat();
+}
+
+export async function liveBackendFetch<T = unknown>(
+  path: string,
+  options: RequestInit & { isMultipart?: boolean } = {}
+): Promise<T> {
+  const bmsBase = getApiBaseUrl();
+  const method = (options.method || 'GET').toUpperCase();
+  const [pathname, rawQuery = ''] = path.split('?');
+
+  // 1. Auth
+  if (pathname === '/auth/login' && method === 'POST') {
+    const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+    const data = await strictRequest<Record<string, any>>(bmsBase, '/auth/login', {
+      ...options,
+      body: JSON.stringify({ ...bodyObj, rememberMe: true }),
+    });
+    return {
+      token: data.accessToken || data.token,
+      accessToken: data.accessToken || data.token,
+      refreshToken: data.refreshToken,
+      user: normalizeUser(data.user || {}),
+    } as unknown as T;
+  }
+
+  if (pathname === '/auth/me') {
+    const data = await strictRequest<Record<string, any>>(bmsBase, '/auth/me', options);
+    return normalizeUser(data) as unknown as T;
+  }
+
+  if (pathname === '/auth/tenants') {
+    const res = await rawRequest<Array<Record<string, any>>>(bmsBase, '/tenants');
+    const items: TenantSummary[] =
+      res.ok && Array.isArray(res.data)
+        ? res.data.map((t) => ({ id: String(t.id), name: String(t.name), code: t.code ? String(t.code) : undefined }))
+        : [];
+    return items as unknown as T;
+  }
+
+  // 2. Locations -> BMS Sites
+  if (pathname === '/locations') {
+    const sites = await fetchSites(bmsBase);
+    return sites as unknown as T;
+  }
+
+  // 3. Dashboard Overview (Aggregated from BMS + Config Engine)
+  if (pathname === '/dashboard/overview') {
+    const [sites, hwRes, devRes] = await Promise.all([
+      fetchSites(bmsBase),
+      rawRequest<{ items?: Array<Record<string, any>> }>(CONFIG_API_BASE, '/catalog/hardware-models'),
+      rawRequest<Array<Record<string, any>>>(bmsBase, '/devices'),
+    ]);
+    const clusters = await fetchAllGateways(sites);
+    const devices = devRes.ok && Array.isArray(devRes.data) ? devRes.data : [];
+    const online = clusters.filter((c) => c.status === 'ONLINE').length;
+    const offline = clusters.length - online;
+    const pendingResync = clusters.filter((c) => c.resyncRequired || c.pinmapResyncRequired).length;
+    const hwModelsCount = hwRes.ok && Array.isArray(hwRes.data?.items) ? hwRes.data.items.length : 0;
+
+    const overview: DashboardOverviewResponse = {
+      serverStatus: {
+        serverMode: import.meta.env.VITE_SERVER_MODE || 'LOCAL_ON_PREM_ONLINE',
+        bridgeState: 'CONNECTED',
+        activeMqttConnections: online,
+        activeProtocolCollectors: hwModelsCount,
+        lastRefreshAt: new Date().toISOString(),
+      },
+      kpis: {
+        totalClusters: clusters.length,
+        onlineClusters: online,
+        offlineClusters: offline,
+        totalDevices: devices.length,
+        pendingResync,
+        activeAlarms: 0,
+        sdBackfillQueue: 0,
+      },
+      distributions: {
+        gatewayStatus: [
+          { name: 'Online', value: online },
+          { name: 'Offline', value: offline },
+        ],
+        deviceByProtocol: [],
+      },
+      deploymentMap: {
+        sites: sites.map((s) => {
+          const siteClusters = clusters.filter((c) => c.locationId === s.id);
+          return {
+            ...s,
+            clusterCount: siteClusters.length,
+            onlineClusterCount: siteClusters.filter((c) => c.status === 'ONLINE').length,
+            deviceCount: devices.filter((d) => String(d.siteId) === s.id).length,
+          };
+        }),
+        markers: clusters.map((c) => ({
+          gatewayUuid: c.gatewayUuid,
+          name: c.name,
+          hwId: c.hwId,
+          status: c.status,
+          hardwareModel: c.hardwareModel?.modelCode || 'SOCHIOT_GW',
+          networkMode: c.networkMode,
+          enabledProtocols: c.enabledProtocols,
+          locationId: c.locationId,
+          locationName: c.location?.name || 'Primary Site',
+          locationCode: c.location?.code || 'SITE-1',
+          city: c.location?.city ?? null,
+          siteType: 'SITE',
+          latitude: c.location?.latitude ?? null,
+          longitude: c.location?.longitude ?? null,
+          lastSeenAt: c.lastSeenAt ?? null,
+          deviceCount: 0,
+          devices: [],
+        })),
+      },
+      recentActivity: clusters.slice(0, 10).map((c) => ({
+        gatewayUuid: c.gatewayUuid,
+        name: c.name,
+        hwId: c.hwId,
+        hardwareModel: c.hardwareModel?.modelCode || 'SOCHIOT_GW',
+        location: c.location?.name || 'Primary Site',
+        status: c.status,
+        lastSeenAt: c.lastSeenAt ?? null,
+      })),
+      pendingSyncList: clusters
+        .filter((c) => c.resyncRequired || c.pinmapResyncRequired)
+        .map((c) => ({
+          gatewayUuid: c.gatewayUuid,
+          name: c.name,
+          hwId: c.hwId,
+          settingsVersion: c.settingsVersion,
+          appliedSettingsVersion: c.appliedSettingsVersion,
+          pinMapVersion: c.pinMapVersion,
+          appliedPinMapVersion: c.appliedPinMapVersion,
+          resyncRequired: c.resyncRequired,
+          pinmapResyncRequired: c.pinmapResyncRequired,
+        })),
+      recentAlarms: [],
+      latestHealthSummary: [],
+    };
+    return overview as unknown as T;
+  }
+
+  // 4. Hardware Models -> Config Engine Catalog
+  if (pathname === '/hardware-models') {
+    if (method === 'GET') {
+      const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        '/catalog/hardware-models'
+      );
+      return (res.items || []).filter((m) => !m.retiredAt).map(normalizeHardwareModel) as unknown as T;
+    }
+    if (method === 'POST') {
+      const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+      const key = slugifyKey(String(bodyObj.modelCode || bodyObj.name || ''), 'hw');
+      const created = await strictRequest<Record<string, any>>(
+        CONFIG_API_BASE,
+        '/catalog/hardware-models',
+        {
+          method: 'POST',
+          body: JSON.stringify({ key, name: String(bodyObj.name || key) }),
+        }
+      );
+      return normalizeHardwareModel({ ...bodyObj, ...created }) as unknown as T;
+    }
+  }
+
+  const hwDetailMatch = pathname.match(/^\/hardware-models\/([^/]+)$/);
+  if (hwDetailMatch) {
+    const id = hwDetailMatch[1];
+    if (method === 'GET') {
+      const list = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        '/catalog/hardware-models'
+      );
+      const found = (list.items || []).find((m) => String(m.id) === id || String(m.key) === id);
+      if (!found) throw new ApiError(404, 'NOT_FOUND', `Hardware model "${id}" not found`);
+      return normalizeHardwareModel(found) as unknown as T;
+    }
+    if (method === 'DELETE') {
+      return strictRequest(CONFIG_API_BASE, `/catalog/hardware-models/${id}/retire`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Retired from UI' }),
+      });
+    }
+  }
+
+  // 5. Device Templates -> Config Engine Catalog
+  if (pathname === '/templates') {
+    if (method === 'GET') {
+      const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        '/catalog/device-templates'
+      );
+      return (res.items || []).filter((t) => !t.retiredAt).map(normalizeTemplate) as unknown as T;
+    }
+    if (method === 'POST') {
+      const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+      const key = slugifyKey(String(bodyObj.name || ''), 'tpl');
+      const created = await strictRequest<Record<string, any>>(
+        CONFIG_API_BASE,
+        '/catalog/device-templates',
+        {
+          method: 'POST',
+          body: JSON.stringify({ key, name: String(bodyObj.name || key) }),
+        }
+      );
+      return normalizeTemplate({ ...bodyObj, ...created }) as unknown as T;
+    }
+  }
+
+  const tplDetailMatch = pathname.match(/^\/templates\/([^/]+)$/);
+  if (tplDetailMatch) {
+    const id = tplDetailMatch[1];
+    if (method === 'GET') {
+      const list = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        '/catalog/device-templates'
+      );
+      const found = (list.items || []).find((t) => String(t.id) === id || String(t.key) === id);
+      if (!found) throw new ApiError(404, 'NOT_FOUND', `Template "${id}" not found`);
+      return normalizeTemplate(found) as unknown as T;
+    }
+    if (method === 'DELETE') {
+      return strictRequest(CONFIG_API_BASE, `/catalog/device-templates/${id}/retire`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Retired from UI' }),
+      });
+    }
+  }
+
+  // 6. Clusters -> Config Engine Gateways across accessible Sites
+  if (pathname === '/clusters') {
+    const sites = await fetchSites(bmsBase);
+    if (method === 'GET') {
+      const items = await fetchAllGateways(sites);
+      return { items, total: items.length } as unknown as T;
+    }
+    if (method === 'POST') {
+      const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+      const siteId = String(bodyObj.locationId || sites[0]?.id || '1');
+      const res = await rawRequest<Record<string, any>>(
+        CONFIG_API_BASE,
+        `/sites/${siteId}/gateway-claims`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            hardwareIdentity: String(bodyObj.hwId || '').trim(),
+            name: String(bodyObj.name || '').trim(),
+            expiresInSeconds: 3600,
+          }),
+        }
+      );
+      if (!res.ok) {
+        if (res.errorCode === 'PENDING_CLAIM_EXISTS') {
+          throw new ApiError(
+            409,
+            'PENDING_CLAIM_EXISTS',
+            `A pending provisioning claim already exists for Hardware ID "${bodyObj.hwId}". Refresh the Clusters table to see it.`
+          );
+        }
+        throw new ApiError(res.status, res.errorCode || 'API_ERROR', res.errorMessage || 'Create failed');
+      }
+      return res.data as T;
+    }
+  }
+
+  const clusterMatch = pathname.match(/^\/clusters\/([^/]+)$/);
+  if (clusterMatch) {
+    const uuid = clusterMatch[1];
+    const sites = await fetchSites(bmsBase);
+    const all = await fetchAllGateways(sites);
+    const found = all.find((c) => c.gatewayUuid === uuid || c.hwId === uuid);
+    if (method === 'GET') {
+      if (!found) {
+        for (const site of sites.length > 0 ? sites : [{ id: '1' }]) {
+          const claimRes = await rawRequest<{ items?: Array<Record<string, any>> }>(
+            CONFIG_API_BASE,
+            `/sites/${site.id}/gateway-claims`
+          );
+          const matched = (claimRes.data?.items || []).find((cl) => String(cl.id) === uuid);
+          if (matched) {
+            throw new ApiError(
+              410,
+              'CLAIM_EXPIRED',
+              `Gateway claim "${matched.name}" (${uuid}) is ${String(matched.status).toUpperCase()} (expired at ${new Date(String(matched.expiresAt)).toLocaleTimeString()} without device bootstrap proof). Go back to Clusters and create a new claim.`
+            );
+          }
+        }
+        throw new ApiError(404, 'NOT_FOUND', `Gateway cluster "${uuid}" not found`);
+      }
+      return found as unknown as T;
+    }
+    const siteId = found?.locationId || sites[0]?.id || '1';
+    if (method === 'PATCH') {
+      return strictRequest(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}/settings`, {
+        method: 'PUT',
+        body: options.body,
+      });
+    }
+  }
+
+  const clusterSubMatch = pathname.match(/^\/clusters\/([^/]+)\/(devices|rules|health|health\/history|resync|restart)$/);
+  if (clusterSubMatch) {
+    const [, uuid, sub] = clusterSubMatch;
+    const sites = await fetchSites(bmsBase);
+    const siteId = sites[0]?.id || '1';
+    if (sub === 'devices' && method === 'GET') {
+      const res = await rawRequest<{ items?: unknown[] }>(
+        CONFIG_API_BASE,
+        `/sites/${siteId}/gateways/${uuid}/devices`
+      );
+      return (res.ok && Array.isArray(res.data?.items) ? res.data.items : []) as unknown as T;
+    }
+    if (sub === 'devices' && method === 'POST') {
+      const all = await fetchAllGateways(sites);
+      const targetGw = all.find((c) => c.gatewayUuid === uuid);
+      if (targetGw?.status === 'PENDING_APPROVAL') {
+        throw new ApiError(
+          409,
+          'GATEWAY_PENDING_APPROVAL',
+          'Cluster is still PENDING_APPROVAL. Complete physical hardware proof & approve the gateway claim in Config Engine before onboarding sub-devices (or set VITE_USE_BACKEND=false in frontend/.env for offline demo testing).'
+        );
+      }
+      const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+      const gwDetail = await strictRequest<Record<string, any>>(
+        CONFIG_API_BASE,
+        `/sites/${siteId}/gateways/${uuid}`
+      );
+      const buses = (gwDetail.buses || gwDetail.gateway?.buses || []) as Array<Record<string, any>>;
+      const busId = String(buses[0]?.id || '');
+      const draftVersion = Number(gwDetail.draftVersion ?? gwDetail.gateway?.draftVersion ?? 1);
+      if (!busId) {
+        throw new ApiError(
+          400,
+          'NO_BUS_CONFIGURED',
+          'No RS485 bus is provisioned on this gateway yet.'
+        );
+      }
+      const tplDetail = await rawRequest<Record<string, any>>(
+        CONFIG_API_BASE,
+        `/catalog/device-templates/${bodyObj.templateId}/revisions`
+      );
+      const revisions = Array.isArray(tplDetail.data?.items) ? tplDetail.data.items : [];
+      const templateRevisionId = String(revisions[0]?.id || bodyObj.templateId || '');
+      const deviceKey = slugifyKey(String(bodyObj.name || 'device'), 'dev').replace(/[^a-z0-9_]/g, '_');
+
+      return strictRequest(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}/devices`, {
+        method: 'POST',
+        headers: {
+          'If-Match': `"draft-${draftVersion}"`,
+        },
+        body: JSON.stringify({
+          busId,
+          deviceKey,
+          name: String(bodyObj.name || 'Sub-Device').trim(),
+          slaveAddress: Number(bodyObj.protocolBinding?.slaveId ?? 1),
+          templateRevisionId,
+        }),
+      });
+    }
+    if (sub === 'rules' && method === 'GET') {
+      return { rules: [], ioOptions: { inputs: ['INPUT_1', 'INPUT_2'], outputs: ['OUTPUT_1', 'OUTPUT_2'], analogs: ['AI_1', 'AI_2'] } } as unknown as T;
+    }
+    if (sub === 'health' && method === 'GET') {
+      return { health: null, commandControls: [] } as unknown as T;
+    }
+    if (sub === 'health/history' && method === 'GET') {
+      return [] as unknown as T;
+    }
+    if (sub === 'resync' && method === 'POST') {
+      return strictRequest(CONFIG_API_BASE, `/gateways/${uuid}/configuration/publish`, {
+        method: 'POST',
+        body: options.body || '{}',
+      });
+    }
+  }
+
+  // 7. Events -> Event Engine Feed
+  if (pathname === '/events') {
+    const params = new URLSearchParams(rawQuery);
+    const sites = await fetchSites(bmsBase);
+    const siteId = params.get('siteId') || sites[0]?.id || '1';
+    const res = await rawRequest<{ items?: Array<Record<string, any>> }>(
+      EVENT_API_BASE,
+      `/sites/${siteId}/feed`
+    );
+    const items: RawEventDocument[] = res.ok && Array.isArray(res.data?.items)
+      ? res.data.items.map((ev) => ({
+          _id: String(ev.id || ev.eventId || ''),
+          generatedAt: String(ev.occurredAt || ev.generatedAt || ev.timestamp || new Date().toISOString()),
+          receivedAt: String(ev.ingestedAt || ev.receivedAt || new Date().toISOString()),
+          meta: {
+            deviceUuid: String(ev.deviceId || ''),
+            moduleId: ev.moduleId ?? 1,
+            source: String(ev.source || 'LIVE'),
+          },
+          ...ev,
+        }))
+      : [];
+    const decodedRows: DecodedEventRow[] = [];
+    for (const doc of items) {
+      const measurements = (doc.measurements || doc.values || {}) as Record<string, unknown>;
+      for (const [field, value] of Object.entries(measurements)) {
+        decodedRows.push({
+          timestamp: doc.generatedAt,
+          deviceName: String(doc.deviceName || doc.meta?.deviceUuid || 'Device'),
+          moduleId: doc.meta?.moduleId ?? 1,
+          field,
+          displayName: field,
+          value,
+          rawValue: value,
+          unit: null,
+          source: doc.meta?.source || 'LIVE',
+        });
+      }
+    }
+    return { total: items.length, items, decodedRows } as unknown as T;
+  }
+
+  // 8. Graceful fallbacks for auxiliary endpoints
+  if (pathname === '/commands' || pathname === '/ota/releases' || pathname === '/ota/deployments') {
+    return [] as unknown as T;
+  }
+
+  // 9. Direct BMS API fallback for any standard /api/v1/* route
+  return strictRequest<T>(bmsBase, path, options);
+}

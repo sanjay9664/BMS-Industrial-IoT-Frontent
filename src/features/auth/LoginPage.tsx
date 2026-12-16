@@ -61,7 +61,7 @@ export function LoginPage() {
     setError(null);
 
     try {
-      const res = await apiFetch<{ token: string; user: any }>('/auth/login', {
+      const res = await apiFetch<{ token?: string; accessToken?: string; user: any }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: trimmedEmail, password }),
       });
@@ -76,7 +76,7 @@ export function LoginPage() {
         // ignore storage errors
       }
 
-      setStoredToken(res.token);
+      setStoredToken(res.accessToken || res.token || null);
       setUser(res.user);
       addToast({
         type: 'success',

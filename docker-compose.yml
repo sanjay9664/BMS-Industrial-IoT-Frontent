@@ -1,0 +1,27 @@
+services:
+  sochiot-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_USE_BACKEND: ${VITE_USE_BACKEND:-true}
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+        VITE_CONFIG_API_URL: ${VITE_CONFIG_API_URL:-/api/config/v1}
+        VITE_EVENT_API_URL: ${VITE_EVENT_API_URL:-/api/events/v1}
+        VITE_WS_URL: ${VITE_WS_URL:-/socket.io}
+        VITE_SERVER_MODE: ${VITE_SERVER_MODE:-LOCAL_ON_PREM_ONLINE}
+    image: ${FRONTEND_IMAGE:-sochiot-frontend}:${FRONTEND_TAG:-v2.0.0}
+    container_name: sochiot-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    environment:
+      BACKEND_UPSTREAM: ${BACKEND_UPSTREAM:-http://host.docker.internal:8080}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
