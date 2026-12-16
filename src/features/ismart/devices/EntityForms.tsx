@@ -35,7 +35,12 @@ export function CreateNetworkingHardwareForm({
   locations: IsmartLocationNode[];
   networkTemplates: NetworkTemplateItem[];
   onBack: () => void;
-  onSave: (payload: Omit<NetworkingGatewayEntity, 'id' | 'lastUpdated' | 'numberOfNodes'>) => void;
+  onSave: (
+    payload: Omit<NetworkingGatewayEntity, 'id' | 'lastUpdated' | 'numberOfNodes' | 'hardwareId' | 'hardwareMode'> & {
+      hardwareId?: string;
+      hardwareMode?: 'Online' | 'Offline';
+    }
+  ) => void;
 }) {
   const locationOptions = useLocationPathOptions(locations);
   const [locationPath, setLocationPath] = useState(locationOptions[0]?.label || '');

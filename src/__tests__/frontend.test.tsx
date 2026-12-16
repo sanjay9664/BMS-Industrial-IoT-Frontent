@@ -376,10 +376,20 @@ describe('SochIoT UI Components & Schemas', () => {
     // Networking Gateway opens first inside Entities
     expect(screen.getByRole('button', { name: /Create Networking Hardware/i })).toBeInTheDocument();
     expect(screen.getByText('419C_SOCHIOT SAAS Ver 2.0_VFD')).toBeInTheDocument();
-    // Clicking row opens full-page detail view with Back to List
+    // Clicking row opens full-page View Networking Hardware detail view
     fireEvent.click(screen.getByText('419C_SOCHIOT SAAS Ver 2.0_VFD'));
-    expect(screen.getByText(/Connected Devices/i)).toBeInTheDocument();
+    expect(screen.getByText('View Networking Hardware')).toBeInTheDocument();
+    expect(screen.getByText('244cabe0ef7')).toBeInTheDocument();
+    expect(screen.getByText('Network Fields')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+    // Devices tab opens View Device full-page detail view
+    fireEvent.click(screen.getByRole('tab', { name: /Devices/i }));
+    fireEvent.click(screen.getByText('METER-237176'));
+    expect(screen.getByText('View Device')).toBeInTheDocument();
+    expect(screen.getByText('a0b76522517c176')).toBeInTheDocument();
+    expect(screen.getByText('Module templates')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Networking Gateway/i }));
     fireEvent.click(screen.getByRole('button', { name: /Create Networking Hardware/i }));
     expect(screen.getByRole('heading', { name: 'Create Networking Hardware' })).toBeInTheDocument();
     expect(screen.getAllByText('Network Fields').length).toBeGreaterThan(0);
@@ -393,8 +403,9 @@ describe('SochIoT UI Components & Schemas', () => {
     // Network Template opens first inside Templates
     expect(screen.getByRole('button', { name: /Add Network Node Template/i })).toBeInTheDocument();
     expect(screen.getByText('CLUSTER_Ver_2.0')).toBeInTheDocument();
-    // Clicking template row opens full-page fields detail view
+    // Clicking template row opens View Network Template full-page view
     fireEvent.click(screen.getByText('CLUSTER_Ver_2.0'));
+    expect(screen.getByText('View Network Template')).toBeInTheDocument();
     expect(screen.getByText('Heartbeat Interval')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
     fireEvent.click(screen.getByRole('button', { name: /Import Template/i }));
