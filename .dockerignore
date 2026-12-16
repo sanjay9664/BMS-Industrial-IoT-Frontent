@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+coverage/
+docs/
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore

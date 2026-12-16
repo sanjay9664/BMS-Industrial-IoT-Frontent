@@ -2,6 +2,28 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
+const BACKEND_GATEWAY = process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080';
+
+const sharedProxy = {
+  '/api': {
+    target: BACKEND_GATEWAY,
+    changeOrigin: true,
+  },
+  '/nginx-health': {
+    target: BACKEND_GATEWAY,
+    changeOrigin: true,
+  },
+  '/swagger': {
+    target: BACKEND_GATEWAY,
+    changeOrigin: true,
+  },
+  '/socket.io': {
+    target: BACKEND_GATEWAY.replace(/^http/, 'ws'),
+    ws: true,
+    changeOrigin: true,
+  },
+};
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -27,48 +49,12 @@ export default defineConfig({
     port: 3000,
     host: true,
     strictPort: false,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:4000',
-        changeOrigin: true,
-      },
-      '/healthz': {
-        target: 'http://127.0.0.1:4000',
-        changeOrigin: true,
-      },
-      '/ota-files': {
-        target: 'http://127.0.0.1:4000',
-        changeOrigin: true,
-      },
-      '/ws': {
-        target: 'ws://127.0.0.1:4000',
-        ws: true,
-        changeOrigin: true,
-      },
-    },
+    proxy: sharedProxy,
   },
   preview: {
     port: 3000,
     host: true,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:4000',
-        changeOrigin: true,
-      },
-      '/healthz': {
-        target: 'http://127.0.0.1:4000',
-        changeOrigin: true,
-      },
-      '/ota-files': {
-        target: 'http://127.0.0.1:4000',
-        changeOrigin: true,
-      },
-      '/ws': {
-        target: 'ws://127.0.0.1:4000',
-        ws: true,
-        changeOrigin: true,
-      },
-    },
+    proxy: sharedProxy,
   },
   optimizeDeps: {
     include: ['lucide-react', 'recharts', 'leaflet', 'react-router-dom'],

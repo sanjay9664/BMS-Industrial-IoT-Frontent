@@ -1,0 +1,85 @@
+#!/bin/sh
+set -eu
+
+RESOLVER="$(awk '/^nameserver/ { print $2; exit }' /etc/resolv.conf || echo "127.0.0.11")"
+
+cat > /etc/nginx/conf.d/default.conf <<EOF
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript image/svg+xml;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files \$uri =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+    }
+EOF
+
+if [ -n "${BACKEND_UPSTREAM:-}" ]; then
+cat >> /etc/nginx/conf.d/default.conf <<EOF
+
+    resolver ${RESOLVER} valid=10s ipv6=off;
+
+    location ^~ /api/ {
+        set \$upstream "${BACKEND_UPSTREAM}";
+        proxy_pass \$upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
+    location = /nginx-health {
+        set \$upstream "${BACKEND_UPSTREAM}";
+        proxy_pass \$upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+    }
+
+    location ^~ /swagger {
+        set \$upstream "${BACKEND_UPSTREAM}";
+        proxy_pass \$upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+    }
+
+    location ^~ /socket.io/ {
+        set \$upstream "${BACKEND_UPSTREAM}";
+        proxy_pass \$upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_read_timeout 3600s;
+    }
+EOF
+fi
+
+cat >> /etc/nginx/conf.d/default.conf <<EOF
+
+    location / {
+        try_files \$uri \$uri/ /index.html;
+    }
+}
+EOF
+
+exec nginx -g "daemon off;"
