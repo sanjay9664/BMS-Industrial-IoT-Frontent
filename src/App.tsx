@@ -21,6 +21,12 @@ const OtaPage = lazy(() => import('@/features/ota/OtaFirmwarePage'));
 const EventExplorerPage = lazy(() => import('@/features/events/EventExplorerPage'));
 const MqttConfigPage = lazy(() => import('@/features/mqtt/MqttConfigPage'));
 
+// iSmartAccess BMS v2 Module Routes (below Device & Assets)
+const IsmartLocationsPage = lazy(() => import('@/features/ismart/IsmartLocationsPage'));
+const IsmartDevicesModulesPage = lazy(() => import('@/features/ismart/IsmartDevicesModulesPage'));
+const IsmartRuleEnginePage = lazy(() => import('@/features/ismart/IsmartRuleEnginePage'));
+const IsmartReportsPage = lazy(() => import('@/features/ismart/IsmartReportsPage'));
+
 function ClusterDefaultRedirect() {
   const { uuid } = useParams<{ uuid: string }>();
   return <Navigate to={`/clusters/${uuid}/settings`} replace />;
@@ -57,6 +63,14 @@ export function App() {
         <Route path="/ota" element={<OtaPage />} />
         <Route path="/events" element={<EventExplorerPage />} />
         <Route path="/mqtt-config" element={<MqttConfigPage />} />
+
+        {/* iSmartAccess BMS v2 Routes */}
+        <Route path="/ismart" element={<Navigate to="/ismart/locations" replace />} />
+        <Route path="/ismart/locations" element={<IsmartLocationsPage />} />
+        <Route path="/ismart/device-modules" element={<IsmartDevicesModulesPage />} />
+        <Route path="/ismart/rule-engine" element={<IsmartRuleEnginePage />} />
+        <Route path="/ismart/report-and-analytics" element={<IsmartReportsPage />} />
+
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>

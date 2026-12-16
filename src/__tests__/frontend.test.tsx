@@ -33,6 +33,11 @@ import ClusterHealthPage from '@/features/clusters/ClusterHealthPage';
 import ClusterRulesPage from '@/features/clusters/ClusterRulesPage';
 import BacnetCommsPage from '@/features/clusters/comms/BacnetCommsPage';
 import OpcUaCommsPage from '@/features/clusters/comms/OpcUaCommsPage';
+import { AppSidebar } from '@/components/layout/AppShell';
+import IsmartLocationsPage from '@/features/ismart/IsmartLocationsPage';
+import IsmartDevicesModulesPage from '@/features/ismart/IsmartDevicesModulesPage';
+import IsmartRuleEnginePage from '@/features/ismart/IsmartRuleEnginePage';
+import IsmartReportsPage from '@/features/ismart/IsmartReportsPage';
 
 describe('SochIoT UI Components & Schemas', () => {
   it('renders StatCard, StatusBadge, and NotFoundPage accurately', () => {
@@ -324,5 +329,108 @@ describe('SochIoT UI Components & Schemas', () => {
     const csv = await parseSpreadsheetFileToCsv(file);
     expect(csv).toContain('PIN,GPIO,INPUT/OUTPUT,FUNCTION,DATA TYPE,USE IN CIRCUIT');
     expect(csv).toContain('4,36,INPUT_ONLY,ANALOG INPUT,ANALOG,AI_1 — 4-20mA');
+  });
+
+  it('renders AppSidebar with iSmartAccess BMS below Device & Assets and all iSmartAccess pages cleanly', () => {
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      } as any;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/ismart/locations']}>
+        <AppSidebar />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Device & Assets')).toBeInTheDocument();
+    expect(screen.getByText('iSmartAccess BMS')).toBeInTheDocument();
+    expect(screen.getByText('Location')).toBeInTheDocument();
+    expect(screen.getByText('Devices & Modules')).toBeInTheDocument();
+    expect(screen.getByText('Rule Engine')).toBeInTheDocument();
+    expect(screen.getByText('Report & Analytics')).toBeInTheDocument();
+    expect(screen.queryByText('Access Control')).not.toBeInTheDocument();
+    expect(screen.queryByText('System User')).not.toBeInTheDocument();
+    cleanup();
+
+    const wrap = (node: React.ReactNode) => <MemoryRouter>{node}</MemoryRouter>;
+
+    render(wrap(<IsmartLocationsPage />));
+    expect(screen.getByRole('heading', { name: 'Locations' })).toBeInTheDocument();
+    expect(screen.getByText('Show Map')).toBeInTheDocument();
+    expect(screen.getAllByText('Site / Building').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Asset').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Device').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText('Actions for Noida Sector 62 Area'));
+    expect(screen.getAllByText('Add Site / Building').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('View Details').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Scope').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText('Show Map'));
+    expect(screen.getByTestId('ismart-leaflet-map')).toBeInTheDocument();
+    cleanup();
+
+    render(wrap(<IsmartDevicesModulesPage />));
+    expect(screen.getByRole('heading', { name: 'Entities' })).toBeInTheDocument();
+    // Networking Gateway opens first inside Entities
+    expect(screen.getByRole('button', { name: /Create Networking Hardware/i })).toBeInTheDocument();
+    expect(screen.getByText('419C_SOCHIOT SAAS Ver 2.0_VFD')).toBeInTheDocument();
+    // Clicking row opens full-page detail view with Back to List
+    fireEvent.click(screen.getByText('419C_SOCHIOT SAAS Ver 2.0_VFD'));
+    expect(screen.getByText(/Connected Devices/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Create Networking Hardware/i }));
+    expect(screen.getByRole('heading', { name: 'Create Networking Hardware' })).toBeInTheDocument();
+    expect(screen.getAllByText('Network Fields').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // Switch to Templates via Config Devices
+    fireEvent.click(screen.getByRole('button', { name: 'Config Devices' }));
+    expect(screen.getByText('Device & Module Templates')).toBeInTheDocument();
+    expect(screen.getByText('Digital Twin of your Hardware')).toBeInTheDocument();
+    expect(screen.getByText('Connect your hardware to sochiot cloud')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Device & Module Templates'));
+    // Network Template opens first inside Templates
+    expect(screen.getByRole('button', { name: /Add Network Node Template/i })).toBeInTheDocument();
+    expect(screen.getByText('CLUSTER_Ver_2.0')).toBeInTheDocument();
+    // Clicking template row opens full-page fields detail view
+    fireEvent.click(screen.getByText('CLUSTER_Ver_2.0'));
+    expect(screen.getByText('Heartbeat Interval')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Import Template/i }));
+    expect(screen.getByText(/Upload Excel \/ CSV Template File/i)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/\{"name": "SUNSTAR_V3"\}/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Add Network Node Template/i }));
+    expect(screen.getByText('Field Type')).toBeInTheDocument();
+    expect(screen.getByText('Data Type')).toBeInTheDocument();
+    cleanup();
+
+    render(wrap(<IsmartRuleEnginePage />));
+    expect(screen.getByRole('heading', { name: 'Rule Engine' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Create Rule & Notification/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Configure Push notifications/i }));
+    expect(screen.getByText('Notification Settings')).toBeInTheDocument();
+    const notifCancels = screen.getAllByRole('button', { name: 'Cancel' });
+    fireEvent.click(notifCancels[notifCancels.length - 1]);
+    fireEvent.click(screen.getByRole('button', { name: /Add Condition/i }));
+    expect(screen.getByText('Create Condition')).toBeInTheDocument();
+    const condCancels = screen.getAllByRole('button', { name: 'Cancel' });
+    fireEvent.click(condCancels[condCancels.length - 1]);
+    fireEvent.click(screen.getByRole('button', { name: /Add Consequence/i }));
+    expect(screen.getByText('Create Consequence')).toBeInTheDocument();
+    cleanup();
+
+    render(wrap(<IsmartReportsPage />));
+    expect(screen.getByRole('heading', { name: 'Reports' })).toBeInTheDocument();
+    expect(screen.getByText('Total Buildings')).toBeInTheDocument();
+    expect(screen.getByText('Linked Clusters')).toBeInTheDocument();
+    expect(screen.getByText('Linked Panels')).toBeInTheDocument();
+    expect(screen.getByText('Linked Devices')).toBeInTheDocument();
+    expect(screen.getByText('Realtime Events')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Audit Logs/i }));
+    expect(screen.getAllByText('Shashank').length).toBeGreaterThan(0);
+    expect(screen.getByText('Select Date Range')).toBeInTheDocument();
+    cleanup();
   });
 });
