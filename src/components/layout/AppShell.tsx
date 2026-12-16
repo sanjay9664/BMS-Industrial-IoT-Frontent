@@ -5,6 +5,8 @@ import {
   Activity,
   AlertOctagon,
   AlertTriangle,
+  BarChart3,
+  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,6 +17,7 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,6 +28,7 @@ import {
   UploadCloud,
   User,
   X,
+  Zap,
 } from 'lucide-react';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { apiFetch, getStoredToken, isStandaloneMode, setStoredToken } from '@/lib/api';
@@ -47,6 +51,13 @@ const DEVICE_ASSET_ITEMS = [
   { label: 'MQTT Config', href: '/mqtt-config', Icon: Radio },
 ] as const;
 
+const ISMART_ACCESS_ITEMS = [
+  { label: 'Location', href: '/ismart/locations', Icon: MapPin },
+  { label: 'Devices & Modules', href: '/ismart/device-modules', Icon: Cpu },
+  { label: 'Rule Engine', href: '/ismart/rule-engine', Icon: Zap },
+  { label: 'Report & Analytics', href: '/ismart/report-and-analytics', Icon: BarChart3 },
+] as const;
+
 export function AppSidebar() {
   const { pathname } = useLocation();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
@@ -56,7 +67,11 @@ export function AppSidebar() {
   const isDeviceAssetRoute = DEVICE_ASSET_ITEMS.some(
     ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
   );
+  const isIsmartRoute = ISMART_ACCESS_ITEMS.some(
+    ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
+  );
   const [deviceAssetsOpen, setDeviceAssetsOpen] = useState(true);
+  const [ismartOpen, setIsmartOpen] = useState(isIsmartRoute);
 
   return (
     <>
@@ -106,7 +121,7 @@ export function AppSidebar() {
           </button>
         </div>
 
-        <nav className="py-3 flex-grow-1" aria-label="Primary Navigation">
+        <nav className="py-3 flex-grow-1" style={{ overflowY: 'auto' }} aria-label="Primary Navigation">
           {!sidebarCollapsed && (
             <div
               className="px-3 mb-2 text-uppercase fw-semibold"
@@ -145,6 +160,44 @@ export function AppSidebar() {
             {deviceAssetsOpen && (
               <div className="sochiot-nav-submenu">
                 {DEVICE_ASSET_ITEMS.map(({ label, href, Icon }) => {
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <Link
+                      key={href}
+                      to={href}
+                      title={sidebarCollapsed ? label : undefined}
+                      className={`sochiot-nav-link sochiot-nav-sublink ${active ? 'active' : ''}`}
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <Icon size={16} strokeWidth={active ? 2.2 : 1.9} />
+                      {!sidebarCollapsed && <span>{label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="sochiot-nav-group mt-1">
+            <button
+              type="button"
+              aria-expanded={ismartOpen}
+              title={sidebarCollapsed ? 'iSmartAccess BMS' : undefined}
+              className={`sochiot-nav-link sochiot-nav-group-btn ${isIsmartRoute ? 'group-active' : ''}`}
+              onClick={() => setIsmartOpen((open) => !open)}
+            >
+              <span className="d-flex align-items-center gap-3 overflow-hidden">
+                <Building2 size={18} strokeWidth={isIsmartRoute ? 2.2 : 1.9} />
+                {!sidebarCollapsed && <span>iSmartAccess BMS</span>}
+              </span>
+              {!sidebarCollapsed && (
+                ismartOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />
+              )}
+            </button>
+
+            {ismartOpen && (
+              <div className="sochiot-nav-submenu">
+                {ISMART_ACCESS_ITEMS.map(({ label, href, Icon }) => {
                   const active = pathname === href || pathname.startsWith(`${href}/`);
                   return (
                     <Link

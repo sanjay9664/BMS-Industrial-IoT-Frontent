@@ -14,8 +14,8 @@
   --sochiot-border: #E2E8F0;
   --sochiot-border-strong: #CBD5E1;
   --sochiot-shadow-xs: 0 1px 2px rgba(6, 26, 51, 0.04);
-  --sochiot-shadow: 0 1px 3px rgba(6, 26, 51, 0.05), 0 8px 24px -6px rgba(15, 23, 42, 0.07);
-  --sochiot-shadow-hover: 0 4px 12px rgba(6, 26, 51, 0.06), 0 12px 28px -8px rgba(6, 159, 240, 0.14);
+  --sochiot-shadow: rgba(149, 157, 165, 0.2) 0px 8px 24px;
+  --sochiot-shadow-hover: rgba(149, 157, 165, 0.28) 0px 12px 30px;
   --sochiot-success: #16A36A;
   --sochiot-warning: #D97706;
   --sochiot-danger: #DC2626;
@@ -602,11 +602,182 @@ a:focus-visible {
 /* Enterprise Cards & Elevated Surfaces */
 .sochiot-card {
   background-color: var(--sochiot-card);
-  border: 1px solid var(--sochiot-border);
-  border-radius: 14px;
-  padding: 20px;
+  border: 1px solid #EEF2F7;
+  border-radius: 16px;
+  padding: 22px;
   box-shadow: var(--sochiot-shadow);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sochiot-elevated-card {
+  background-color: var(--sochiot-card);
+  border: 1px solid #EEF2F7;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: rgba(149, 157, 165, 0.2) 0px 8px 24px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.ismart-config-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  box-shadow: rgba(149, 157, 165, 0.2) 0px 8px 24px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.ismart-config-card:hover {
+  transform: translateY(-3px);
+  border-color: #93C5FD;
+  box-shadow: rgba(149, 157, 165, 0.32) 0px 12px 28px;
+}
+
+.ismart-count-tile {
+  background-color: #FFFFFF;
+  border: 1px solid #EEF2F7;
+  border-radius: 14px;
+  box-shadow: rgba(149, 157, 165, 0.2) 0px 8px 24px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.ismart-count-tile:hover {
+  transform: translateY(-2px);
+  border-color: #BFDBFE;
+  box-shadow: rgba(149, 157, 165, 0.3) 0px 12px 28px;
+}
+
+/* Segmented Professional Tabs (Templates & Entities) */
+.ismart-segmented-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background-color: #F1F5F9;
+  border: 1px solid #E2E8F0;
+  border-radius: 13px;
+}
+
+.ismart-seg-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ismart-seg-tab:hover {
+  color: #0F172A;
+  background-color: rgba(255, 255, 255, 0.65);
+}
+
+.ismart-seg-tab.active {
+  background-color: #FFFFFF;
+  color: #0F172A;
+  font-weight: 600;
+  border-color: #E2E8F0;
+  box-shadow: rgba(149, 157, 165, 0.2) 0px 8px 24px;
+}
+
+.ismart-seg-step {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background-color: #E2E8F0;
+  color: #475569;
+  transition: all 0.18s ease;
+}
+
+.ismart-seg-tab.active .ismart-seg-step {
+  background: linear-gradient(135deg, #1D4ED8 0%, #069FF0 100%);
+  color: #FFFFFF;
+}
+
+.ismart-seg-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: #E2E8F0;
+  color: #475569;
+}
+
+.ismart-seg-tab.active .ismart-seg-count {
+  background-color: #EFF6FF;
+  color: #1D4ED8;
+}
+
+/* Reference-grade Interactive Data List Table (Hover Accent + Crisp Borders) */
+.ismart-list-table {
+  font-size: 13px;
+  width: 100%;
+  margin-bottom: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ismart-list-table thead th {
+  background-color: #F8FAFC;
+  color: #475569;
+  font-weight: 600;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #E2E8F0;
+  border-right: 1px solid #F1F5F9;
+  padding: 12px 14px;
+  white-space: nowrap;
+}
+
+.ismart-list-table thead th:last-child {
+  border-right: 0;
+}
+
+.ismart-list-table tbody td {
+  padding: 12px 14px;
+  vertical-align: middle;
+  border-bottom: 1px solid #EEF2F7;
+  border-right: 1px solid #F1F5F9;
+  color: #0F172A;
+  transition: background-color 0.14s ease;
+}
+
+.ismart-list-table tbody td:last-child {
+  border-right: 0;
+}
+
+.ismart-list-table tbody td:first-child {
+  border-left: 4px solid transparent;
+  transition: border-left-color 0.14s ease, background-color 0.14s ease;
+}
+
+.ismart-list-table tbody tr {
+  cursor: pointer;
+}
+
+.ismart-list-table tbody tr:hover td {
+  background-color: #E2E8F0 !important;
+}
+
+.ismart-list-table tbody tr:hover td:first-child {
+  border-left-color: #063970;
+}
+
+.ismart-list-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .sochiot-card-compact {
