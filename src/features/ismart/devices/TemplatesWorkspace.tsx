@@ -159,7 +159,13 @@ export function TemplatesWorkspace() {
   }
 
   if (detail && !addingMode) {
-    return <ItemDetailPage detail={detail} onBack={() => setDetail(null)} />;
+    return (
+      <ItemDetailPage
+        detail={detail}
+        onBack={() => setDetail(null)}
+        onSelectDetail={(next) => setDetail(next)}
+      />
+    );
   }
 
   const addButtonLabel =

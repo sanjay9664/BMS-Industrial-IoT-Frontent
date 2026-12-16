@@ -105,6 +105,7 @@ export interface NetworkTemplateField {
   fieldName: string;
   fieldType: TemplateFieldType;
   dataType: TemplateDataType;
+  supportedValues?: string;
 }
 
 export interface NetworkTemplateItem {
@@ -129,6 +130,9 @@ export interface ModuleTemplateField {
   displayName: string;
   dataType: TemplateDataType;
   unit: string;
+  multiplier?: string;
+  commandAlias?: string;
+  supportedValues?: string;
   defaultValue: string;
   useAsCommand: boolean;
 }
@@ -171,6 +175,8 @@ export interface NetworkFieldValueItem {
 export interface NetworkingGatewayEntity {
   id: string;
   name: string;
+  hardwareId: string;
+  hardwareMode: 'Online' | 'Offline';
   locationPath: string;
   hardwareType: string;
   connectionType: string;
@@ -200,6 +206,8 @@ export interface DeviceEntityModuleRow {
 export interface DeviceEntity {
   id: string;
   name: string;
+  hardwareId: string;
+  hardwareMode: 'Online' | 'Offline';
   locationPath: string;
   latitude?: string;
   longitude?: string;
@@ -239,16 +247,20 @@ interface IsmartStoreState {
   deleteModuleType: (id: string) => void;
   cloneModuleType: (id: string) => void;
   addModuleTemplate: (tpl: Omit<ModuleTemplateItem, 'id' | 'lastUpdated'>) => ModuleTemplateItem;
+  addModuleTemplateField: (tplId: string, kind: 'SETTING' | 'EVENT', field: ModuleTemplateField) => void;
   deleteModuleTemplate: (id: string) => void;
   cloneModuleTemplate: (id: string) => void;
   addDeviceTemplate: (tpl: Omit<DeviceTemplateItem, 'id' | 'lastUpdated' | 'inUseEntities'>) => DeviceTemplateItem;
+  updateDeviceTemplate: (id: string, patch: Partial<Omit<DeviceTemplateItem, 'id'>>) => void;
   deleteDeviceTemplate: (id: string) => void;
   cloneDeviceTemplate: (id: string) => void;
-  addNetworkingGateway: (gw: Omit<NetworkingGatewayEntity, 'id' | 'lastUpdated' | 'numberOfNodes'>) => NetworkingGatewayEntity;
+  addNetworkingGateway: (gw: Omit<NetworkingGatewayEntity, 'id' | 'lastUpdated' | 'numberOfNodes' | 'hardwareId' | 'hardwareMode'> & { hardwareId?: string; hardwareMode?: 'Online' | 'Offline' }) => NetworkingGatewayEntity;
+  updateNetworkingGateway: (id: string, patch: Partial<Omit<NetworkingGatewayEntity, 'id'>>) => void;
   deleteNetworkingGateway: (id: string) => void;
   addModuleGroup: (mg: Omit<ModuleGroupEntity, 'id' | 'lastUpdated'>) => ModuleGroupEntity;
   deleteModuleGroup: (id: string) => void;
-  addDeviceEntity: (dev: Omit<DeviceEntity, 'id' | 'lastUpdated'>) => DeviceEntity;
+  addDeviceEntity: (dev: Omit<DeviceEntity, 'id' | 'lastUpdated' | 'hardwareId' | 'hardwareMode'> & { hardwareId?: string; hardwareMode?: 'Online' | 'Offline' }) => DeviceEntity;
+  updateDeviceEntity: (id: string, patch: Partial<Omit<DeviceEntity, 'id'>>) => void;
   deleteDeviceEntity: (id: string) => void;
 }
 
@@ -599,8 +611,10 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
       nodeType: 'Cluster',
       lastUpdated: 'Mar 1, 2025 10:11:56',
       fields: [
-        { id: 'ntf-1', displayName: 'Heartbeat Interval', fieldName: 'heartbeat_sec', fieldType: 'Write', dataType: 'Integer' },
+        { id: 'ntf-1', displayName: 'Heartbeat Interval', fieldName: 'heartbeat_sec', fieldType: 'Write', dataType: 'Integer', supportedValues: '5|15|30|60|120' },
         { id: 'ntf-2', displayName: 'Firmware Version', fieldName: 'fw_version', fieldType: 'Read', dataType: 'Text Short' },
+        { id: 'ntf-baud', displayName: 'Baud Rate', fieldName: 'baudrate', fieldType: 'Write', dataType: 'Integer', supportedValues: '300|1200|2400|4800|9600|19200|38400|57600|74880|115200' },
+        { id: 'ntf-net', displayName: 'Network Type', fieldName: 'network_type_write', fieldType: 'Write', dataType: 'Text Short', supportedValues: 'ETHERNET|GSM|WIFI' },
       ],
     },
     {
@@ -639,10 +653,10 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
       moduleSubType: 'DG Controller',
       lastUpdated: 'Dec 3, 2026 12:20:45',
       settingFields: [
-        { id: 'ms-1', fieldName: 'poll_interval', displayName: 'Poll Interval', dataType: 'Integer', unit: 'sec', defaultValue: '5', useAsCommand: false },
+        { id: 'ms-1', fieldName: '3,185(4)', displayName: 'DG KVAH', dataType: 'Integer', unit: 'KVAH', multiplier: '0.001', commandAlias: '--', defaultValue: '0', useAsCommand: false },
       ],
       eventFields: [
-        { id: 'me-1', fieldName: 'kw_total', displayName: 'Total kW', dataType: 'Decimal', unit: 'kW', defaultValue: '0', useAsCommand: false },
+        { id: 'me-1', fieldName: 'kw_total', displayName: 'Total kW', dataType: 'Decimal', unit: 'kW', multiplier: '1', commandAlias: '--', defaultValue: '0', useAsCommand: false },
       ],
     },
     {
@@ -707,22 +721,27 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     {
       id: 'gw-1',
       name: '419C_SOCHIOT SAAS Ver 2.0_VFD',
+      hardwareId: '244cabe0ef7',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Noida Sector 62 Area > Central Noida Building',
       hardwareType: 'Cluster',
       connectionType: 'Have Device Nodes',
       templateName: 'CLUSTER_Ver_2.0',
       numberOfNodes: 5,
-      icon: 'Gateway Antenna',
+      icon: 'AccessPoint',
       mobilityType: 'Static',
       networkFields: [
-        { fieldName: 'heartbeat_sec', dataType: 'Integer', fieldType: 'Write', value: '30', supportedValue: '5-300' },
-        { fieldName: 'fw_version', dataType: 'Text Short', fieldType: 'Read', value: 'v2.0.4', supportedValue: 'string' },
+        { fieldName: 'baudrate', dataType: 'Integer', fieldType: 'Write', value: '9600', supportedValue: '300-115200' },
+        { fieldName: 'devices', dataType: 'Text Long', fieldType: 'Write', value: '1,2,3', supportedValue: 'csv' },
+        { fieldName: 'name', dataType: 'Text Long', fieldType: 'Read', value: 'N/A', supportedValue: 'string' },
       ],
       lastUpdated: 'Dec 16, 2026 13:10:36',
     },
     {
       id: 'gw-2',
       name: 'MN215',
+      hardwareId: '88f31c04ab2',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Noida Sector 62 Area > Central Noida Building',
       hardwareType: 'Cluster',
       connectionType: 'Have Device Nodes',
@@ -736,6 +755,8 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     {
       id: 'gw-3',
       name: 'MN237',
+      hardwareId: '5910aa72f01',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Noida Sector 62 Area > D-28 Sector 6 Plant Site',
       hardwareType: 'Cluster',
       connectionType: 'Have Device Nodes',
@@ -749,6 +770,8 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     {
       id: 'gw-4',
       name: 'EMULATED',
+      hardwareId: '00emu9812fe',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Greater Noida Ecotech Area > Ecotech III Substation Site',
       hardwareType: 'Cluster',
       connectionType: 'Have Device Nodes',
@@ -780,11 +803,13 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     {
       id: 'dev-1',
       name: 'METER-237176',
+      hardwareId: 'a0b76522517c176',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Noida Sector 62 Area > Central Noida Building',
       parentNode: 'MN237',
-      connectionType: 'Via Network Gateway',
+      connectionType: 'Through Network Hardware',
       templateName: 'SUNSTAR_SP_SU81',
-      icon: 'Energy Meter',
+      icon: 'Device',
       mobilityType: 'Static',
       modules: [
         { moduleName: 'Pump Module', moduleNumber: '1', moduleType: 'general', moduleSubType: 'Solar Pump' },
@@ -795,9 +820,11 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     {
       id: 'dev-2',
       name: 'Maxblis_VFD-3',
+      hardwareId: 'b129e0411a08',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Noida Sector 62 Area > Central Noida Building',
       parentNode: '419C_SOCHIOT SAAS Ver 2.0_VFD',
-      connectionType: 'Via Network Gateway',
+      connectionType: 'Through Network Hardware',
       templateName: 'NEPTUNE M9_Avg_Rev_1',
       icon: 'VFD Drive',
       mobilityType: 'Static',
@@ -809,9 +836,11 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     {
       id: 'dev-3',
       name: 'IO_VFD',
+      hardwareId: 'c991fa038211',
+      hardwareMode: 'Online',
       locationPath: 'SochIoT Technologies > SochIoT Smart BMS Org > Delhi NCR Zone > Noida Sector 62 Area > Central Noida Building',
       parentNode: '419C_SOCHIOT SAAS Ver 2.0_VFD',
-      connectionType: 'Via Network Gateway',
+      connectionType: 'Through Network Hardware',
       templateName: 'OZ-AIR-V0',
       icon: 'IO Controller',
       mobilityType: 'Static',
@@ -926,6 +955,19 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     set((s) => ({ moduleTemplates: [created, ...s.moduleTemplates] }));
     return created;
   },
+  addModuleTemplateField: (tplId, kind, field) =>
+    set((s) => ({
+      moduleTemplates: s.moduleTemplates.map((m) =>
+        m.id === tplId
+          ? {
+              ...m,
+              settingFields: kind === 'SETTING' ? [...m.settingFields, field] : m.settingFields,
+              eventFields: kind === 'EVENT' ? [...m.eventFields, field] : m.eventFields,
+              lastUpdated: new Date().toLocaleString(),
+            }
+          : m
+      ),
+    })),
   deleteModuleTemplate: (id) =>
     set((s) => ({ moduleTemplates: s.moduleTemplates.filter((m) => m.id !== id) })),
   cloneModuleTemplate: (id) =>
@@ -949,6 +991,12 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     set((s) => ({ deviceTemplates: [created, ...s.deviceTemplates] }));
     return created;
   },
+  updateDeviceTemplate: (id, patch) =>
+    set((s) => ({
+      deviceTemplates: s.deviceTemplates.map((d) =>
+        d.id === id ? { ...d, ...patch, lastUpdated: new Date().toLocaleString() } : d
+      ),
+    })),
   deleteDeviceTemplate: (id) =>
     set((s) => ({ deviceTemplates: s.deviceTemplates.filter((d) => d.id !== id) })),
   cloneDeviceTemplate: (id) =>
@@ -966,12 +1014,20 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     const created: NetworkingGatewayEntity = {
       ...gw,
       id: `gw-${Date.now()}`,
+      hardwareId: gw.hardwareId || Math.random().toString(16).slice(2, 13),
+      hardwareMode: gw.hardwareMode || 'Online',
       numberOfNodes: 0,
       lastUpdated: new Date().toLocaleString(),
     };
     set((s) => ({ networkingGateways: [created, ...s.networkingGateways] }));
     return created;
   },
+  updateNetworkingGateway: (id, patch) =>
+    set((s) => ({
+      networkingGateways: s.networkingGateways.map((g) =>
+        g.id === id ? { ...g, ...patch, lastUpdated: new Date().toLocaleString() } : g
+      ),
+    })),
   deleteNetworkingGateway: (id) =>
     set((s) => ({ networkingGateways: s.networkingGateways.filter((g) => g.id !== id) })),
   addModuleGroup: (mg) => {
@@ -989,6 +1045,8 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     const created: DeviceEntity = {
       ...dev,
       id: `dev-${Date.now()}`,
+      hardwareId: dev.hardwareId || Math.random().toString(16).slice(2, 15),
+      hardwareMode: dev.hardwareMode || 'Online',
       lastUpdated: new Date().toLocaleString(),
     };
     set((s) => ({
@@ -999,6 +1057,12 @@ export const useIsmartStore = create<IsmartStoreState>((set) => ({
     }));
     return created;
   },
+  updateDeviceEntity: (id, patch) =>
+    set((s) => ({
+      deviceEntities: s.deviceEntities.map((d) =>
+        d.id === id ? { ...d, ...patch, lastUpdated: new Date().toLocaleString() } : d
+      ),
+    })),
   deleteDeviceEntity: (id) =>
     set((s) => ({ deviceEntities: s.deviceEntities.filter((d) => d.id !== id) })),
 }));
