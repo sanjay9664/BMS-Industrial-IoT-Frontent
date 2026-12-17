@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Building,
@@ -8,10 +8,18 @@ import {
   Download,
   Eye,
   Radio,
+  RefreshCw,
 } from 'lucide-react';
 import { Modal, PageHeader, StatusBadge } from '@/components/common/Primitives';
+import { getStoredToken, isStandaloneMode } from '@/lib/api';
 import { downloadXlsxWorkbook } from '@/lib/spreadsheet';
 import { useUiStore } from '@/stores/uiStore';
+import {
+  BackendAuditLogRow,
+  BackendTelemetryRow,
+  fetchDevicesAndModulesFromBackend,
+  fetchReportsAndTelemetryFromBackend,
+} from './ismartApi';
 import { useIsmartStore } from './ismartStore';
 import { LocationCascader } from './reports/LocationCascader';
 
@@ -24,152 +32,8 @@ type DateRangePreset =
   | 'Select Day'
   | 'By Date Range';
 
-interface TelemetryRow {
-  id: string;
-  building: string;
-  hardwareName: string;
-  hardwareKind: 'Device' | 'Gateway';
-  moduleType: string;
-  formattedSummary: string;
-  rawPairs: Array<[string, string]>;
-  dateTime: string;
-  ageMins: number;
-}
-
-interface AuditLogRow {
-  id: string;
-  user: string;
-  functionality: string;
-  operationMode: string;
-  target: string;
-  dateTime: string;
-  ageMins: number;
-  details: string;
-}
-
-const TELEMETRY_ROWS: TelemetryRow[] = [
-  {
-    id: 'tr-1',
-    building: 'Central Noida Building',
-    hardwareName: 'METER-237176',
-    hardwareKind: 'Device',
-    moduleType: 'general',
-    formattedSummary: 'Active Power: 174.2 kW · Voltage R-Y: 415.4 V · PF: 0.98',
-    rawPairs: [
-      ['moduleId', '1105'],
-      ['3,0', '1023'],
-      ['3,4', '0'],
-      ['3,6', '63.46999740600586'],
-    ],
-    dateTime: 'Dec 16, 2026 14:56:54',
-    ageMins: 5,
-  },
-  {
-    id: 'tr-2',
-    building: 'Central Noida Building',
-    hardwareName: 'Maxblis_VFD-3',
-    hardwareKind: 'Device',
-    moduleType: 'RULE_ENGINE_V3',
-    formattedSummary: 'Drive Freq: 48.5 Hz · Motor Current: 21.4 A · State: RUNNING',
-    rawPairs: [
-      ['moduleId', '1105'],
-      ['3,0', '1017'],
-      ['3,4', '0'],
-      ['3,6', '63.57999801635742'],
-    ],
-    dateTime: 'Dec 16, 2026 14:56:46',
-    ageMins: 8,
-  },
-  {
-    id: 'tr-3',
-    building: 'Central Noida Building',
-    hardwareName: 'IO_VFD',
-    hardwareKind: 'Device',
-    moduleType: 'IO_OUTPUT',
-    formattedSummary: 'DO_1: ON · DO_2: OFF · Chiller Interlock: NORMAL',
-    rawPairs: [
-      ['moduleId', '1105'],
-      ['3,0', '1010'],
-      ['3,4', '0'],
-      ['3,6', '63.6099967956543'],
-    ],
-    dateTime: 'Dec 16, 2026 14:56:38',
-    ageMins: 35,
-  },
-  {
-    id: 'tr-4',
-    building: 'D-28 Sector 6 Plant Site',
-    hardwareName: '419C_SOCHIOT SAAS Ver 2.0_VFD',
-    hardwareKind: 'Gateway',
-    moduleType: 'Cluster',
-    formattedSummary: 'Heartbeat: 30s · Connected Nodes: 5 · RSSI: -62 dBm',
-    rawPairs: [
-      ['moduleId', '2001'],
-      ['heartbeat_sec', '30'],
-      ['nodes_online', '5'],
-    ],
-    dateTime: 'Dec 16, 2026 13:10:36',
-    ageMins: 180,
-  },
-  {
-    id: 'tr-5',
-    building: 'Ecotech III Substation Site',
-    hardwareName: 'EMULATED',
-    hardwareKind: 'Gateway',
-    moduleType: 'Cluster',
-    formattedSummary: 'Relay Status: HEALTHY · Bus Voltage: 418.1 V',
-    rawPairs: [
-      ['moduleId', '2004'],
-      ['relay_ok', '1'],
-      ['v_avg', '418.1'],
-    ],
-    dateTime: 'Dec 15, 2026 17:39:24',
-    ageMins: 1400,
-  },
-];
-
-const AUDIT_ROWS: AuditLogRow[] = [
-  {
-    id: 'au-1',
-    user: 'Shashank',
-    functionality: 'Gateway',
-    operationMode: 'Update',
-    target: '419C_SOCHIOT SAAS Ver 2.0_VFD',
-    dateTime: 'Dec 16, 2026 14:52:38',
-    ageMins: 6,
-    details: 'Updated heartbeat interval to 30s and synced cluster template CLUSTER_Ver_2.0.',
-  },
-  {
-    id: 'au-2',
-    user: 'Shashank',
-    functionality: 'Rule Engine',
-    operationMode: 'Create',
-    target: 'High Demand Shedding Trigger',
-    dateTime: 'Dec 16, 2026 14:15:10',
-    ageMins: 42,
-    details: 'Created threshold trigger kW_total > 450 kW with relay_do_1 OFF consequence.',
-  },
-  {
-    id: 'au-3',
-    user: 'Super Admin',
-    functionality: 'Location',
-    operationMode: 'Update',
-    target: 'Central Noida Building',
-    dateTime: 'Dec 16, 2026 08:41:12',
-    ageMins: 380,
-    details: 'Verified GPS coordinates (28.6279, 77.3649) and Asset bindings.',
-  },
-  {
-    id: 'au-4',
-    user: 'Shashank',
-    functionality: 'Template',
-    operationMode: 'Create',
-    target: 'SUNSTAR_SP_SU81',
-    dateTime: 'Dec 15, 2026 15:26:35',
-    ageMins: 1400,
-    details: 'Added Device Template mapping Pump Module and DG Sync sub-modules.',
-  },
-];
+type TelemetryRow = BackendTelemetryRow;
+type AuditLogRow = BackendAuditLogRow;
 
 const DATE_PRESETS: DateRangePreset[] = [
   'Since 10 mins',
@@ -217,9 +81,18 @@ export default function IsmartReportsPage() {
   const locations = useIsmartStore((s) => s.locations);
   const networkingGateways = useIsmartStore((s) => s.networkingGateways);
   const deviceEntities = useIsmartStore((s) => s.deviceEntities);
+  const setLocations = useIsmartStore((s) => s.setLocations);
+  const setNetworkingGateways = useIsmartStore((s) => s.setNetworkingGateways);
+  const setDeviceEntities = useIsmartStore((s) => s.setDeviceEntities);
   const addToast = useUiStore((s) => s.addToast);
 
-  const [selectedLocId, setSelectedLocId] = useState<string | null>('loc-site-central');
+  const liveBackendEnabled = !isStandaloneMode();
+  const [telemetryRows, setTelemetryRows] = useState<TelemetryRow[]>([]);
+  const [auditRows, setAuditRows] = useState<AuditLogRow[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const [selectedLocId, setSelectedLocId] = useState<string | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<string>('ALL');
   const [tab, setTab] = useState<ReportTab>('REALTIME');
   const [formatted, setFormatted] = useState(true);
@@ -231,6 +104,48 @@ export default function IsmartReportsPage() {
   const [auditDetail, setAuditDetail] = useState<AuditLogRow | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const syncReports = useCallback(async () => {
+    if (!liveBackendEnabled) return;
+    if (!getStoredToken()) {
+      setSyncError('Not signed in to BMS Backend. Sign in to load telemetry, reports & audit logs.');
+      return;
+    }
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const dm = await fetchDevicesAndModulesFromBackend();
+      setLocations(dm.locations);
+      setNetworkingGateways(dm.networkingGateways);
+      setDeviceEntities(dm.deviceEntities);
+
+      const selSite = dm.locations.find(
+        (l) => l.id === selectedLocId && l.type === 'SITE_BUILDING' && !Number.isNaN(Number(l.id))
+      );
+      const firstSite = dm.locations.find(
+        (l) => l.type === 'SITE_BUILDING' && !Number.isNaN(Number(l.id))
+      );
+      const siteId = selSite ? Number(selSite.id) : firstSite ? Number(firstSite.id) : 1;
+
+      const repData = await fetchReportsAndTelemetryFromBackend(siteId);
+      setTelemetryRows(repData.telemetryRows);
+      setAuditRows(repData.auditRows);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to sync Reports & Analytics from backend');
+    } finally {
+      setSyncing(false);
+    }
+  }, [
+    liveBackendEnabled,
+    selectedLocId,
+    setLocations,
+    setNetworkingGateways,
+    setDeviceEntities,
+  ]);
+
+  useEffect(() => {
+    void syncReports();
+  }, [syncReports]);
 
   const dateMenuRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -257,7 +172,7 @@ export default function IsmartReportsPage() {
     const scopedBuildings = locName
       ? buildings.filter(
           (b) => b.name === locName || b.city === selectedLocation?.city
-        ).length || 1
+        ).length || (selectedLocation?.type === 'SITE_BUILDING' ? 1 : 0)
       : buildings.length;
 
     const scopedClusters = locName
@@ -299,19 +214,19 @@ export default function IsmartReportsPage() {
 
   const filteredTelemetry = useMemo(
     () =>
-      TELEMETRY_ROWS.filter((row) => {
+      telemetryRows.filter((row) => {
         if (selectedLocation?.type === 'SITE_BUILDING' && row.building !== selectedLocation.name) {
           return false;
         }
         if (selectedDevice !== 'ALL' && row.hardwareName !== selectedDevice) return false;
         return matchesDateRange(row.ageMins);
       }),
-    [selectedLocation, selectedDevice, tab, dateRange]
+    [telemetryRows, selectedLocation, selectedDevice, tab, dateRange]
   );
 
   const filteredAudit = useMemo(
-    () => AUDIT_ROWS.filter((a) => matchesDateRange(a.ageMins)),
-    [tab, dateRange]
+    () => auditRows.filter((a) => matchesDateRange(a.ageMins)),
+    [auditRows, tab, dateRange]
   );
 
   const handleDownload = () => {
@@ -343,7 +258,29 @@ export default function IsmartReportsPage() {
         title="Reports"
         subtitle="Real-time device telemetry stream, historical exportable reports & audit trail"
         breadcrumbs={[{ label: 'iSmartAccess BMS', href: '/ismart/locations' }, { label: 'Reports' }]}
+        actions={
+          liveBackendEnabled ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-outline"
+              disabled={syncing}
+              onClick={() => void syncReports()}
+            >
+              <RefreshCw size={14} className={syncing ? 'spin' : ''} />
+              <span>{syncing ? 'Syncing...' : 'Sync Backend'}</span>
+            </button>
+          ) : undefined
+        }
       />
+
+      {syncError && (
+        <div className="alert alert-warning py-2 px-3 small mb-3 d-flex justify-content-between align-items-center">
+          <span>Backend sync warning: {syncError}</span>
+          <button type="button" className="btn btn-sm btn-link p-0" onClick={() => void syncReports()}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Top Filter Bar + 4 Circular Icon KPI Metrics matching reference screenshots */}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">

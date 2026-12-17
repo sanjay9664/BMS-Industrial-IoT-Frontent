@@ -15,7 +15,7 @@ import { getBreadcrumbPath } from '../location/locationHelpers';
 function useLocationPathOptions(locations: IsmartLocationNode[]) {
   return useMemo(() => {
     return locations
-      .filter((l) => l.type === 'AREA' || l.type === 'SITE_BUILDING' || l.type === 'ZONE')
+      .filter((l) => l.type !== 'DEVICE')
       .map((l) => ({
         id: l.id,
         label: getBreadcrumbPath(locations, l.id)
@@ -85,6 +85,9 @@ export function CreateNetworkingHardwareForm({
               value={locationPath}
               onChange={(e) => setLocationPath(e.target.value)}
             >
+              {locationOptions.length === 0 && (
+                <option value="">-- Create a Location first --</option>
+              )}
               {locationOptions.map((opt) => (
                 <option key={opt.id} value={opt.label}>
                   {opt.label}
@@ -296,7 +299,7 @@ export function CreateModuleGroupForm({
   const locationOptions = useLocationPathOptions(locations);
   const [locationPath, setLocationPath] = useState(locationOptions[0]?.label || '');
   const [name, setName] = useState('');
-  const [moduleType, setModuleType] = useState(moduleTypes[0]?.name || 'general');
+  const [moduleType, setModuleType] = useState(moduleTypes[0]?.name || '');
 
   return (
     <div>
@@ -317,6 +320,9 @@ export function CreateModuleGroupForm({
             value={locationPath}
             onChange={(e) => setLocationPath(e.target.value)}
           >
+            {locationOptions.length === 0 && (
+              <option value="">-- Create a Location first --</option>
+            )}
             {locationOptions.map((opt) => (
               <option key={opt.id} value={opt.label}>
                 {opt.label}
@@ -344,6 +350,9 @@ export function CreateModuleGroupForm({
             value={moduleType}
             onChange={(e) => setModuleType(e.target.value)}
           >
+            {moduleTypes.length === 0 && (
+              <option value="">-- Create a Module Type first --</option>
+            )}
             {moduleTypes.map((mt) => (
               <option key={mt.id} value={mt.name}>
                 {mt.displayName} ({mt.name})
@@ -399,13 +408,13 @@ export function CreateDeviceForm({
 }) {
   const locationOptions = useLocationPathOptions(locations);
   const [locationPath, setLocationPath] = useState(locationOptions[0]?.label || '');
-  const [latitude, setLatitude] = useState('28.6279');
-  const [longitude, setLongitude] = useState('77.3649');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
   const [name, setName] = useState('');
-  const [connectionType, setConnectionType] = useState('Via Network Gateway');
+  const [connectionType, setConnectionType] = useState('Through Network Hardware');
   const [parentNode, setParentNode] = useState(networkingGateways[0]?.name || '');
   const [templateName, setTemplateName] = useState(deviceTemplates[0]?.name || '');
-  const [icon, setIcon] = useState('Energy Meter');
+  const [icon, setIcon] = useState('Device');
   const [mobilityType, setMobilityType] = useState<'Static' | 'Moving'>('Static');
 
   const resolvedModules = useMemo<DeviceEntityModuleRow[]>(() => {
@@ -442,6 +451,9 @@ export function CreateDeviceForm({
               value={locationPath}
               onChange={(e) => setLocationPath(e.target.value)}
             >
+              {locationOptions.length === 0 && (
+                <option value="">-- Create a Location first --</option>
+              )}
               {locationOptions.map((opt) => (
                 <option key={opt.id} value={opt.label}>
                   {opt.label}

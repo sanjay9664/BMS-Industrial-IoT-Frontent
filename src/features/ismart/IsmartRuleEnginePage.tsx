@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -6,10 +6,18 @@ import {
   MapPin,
   Plus,
   PlusCircle,
+  RefreshCw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { PageHeader, StatusBadge } from '@/components/common/Primitives';
+import { getStoredToken, isStandaloneMode } from '@/lib/api';
+import {
+  deleteRuleInBackend,
+  fetchRulesFromBackend,
+  sendRuleNotificationInBackend,
+  toggleRuleInBackend,
+} from './ismartApi';
 import {
   IsmartRule,
   RuleConditionItem,
@@ -33,11 +41,40 @@ export default function IsmartRuleEnginePage() {
   const rules = useIsmartStore((s) => s.rules);
   const emailGroups = useIsmartStore((s) => s.emailGroups);
 
+  const setLocations = useIsmartStore((s) => s.setLocations);
+  const setRules = useIsmartStore((s) => s.setRules);
   const addRule = useIsmartStore((s) => s.addRule);
   const toggleRule = useIsmartStore((s) => s.toggleRule);
   const deleteRule = useIsmartStore((s) => s.deleteRule);
   const addEmailGroup = useIsmartStore((s) => s.addEmailGroup);
   const addToast = useUiStore((s) => s.addToast);
+
+  const liveBackendEnabled = !isStandaloneMode();
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const syncRules = useCallback(async () => {
+    if (!liveBackendEnabled) return;
+    if (!getStoredToken()) {
+      setSyncError('Not signed in to BMS Backend. Sign in to sync device rules.');
+      return;
+    }
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const res = await fetchRulesFromBackend();
+      setLocations(res.locations);
+      setRules(res.rules);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to sync rules from backend');
+    } finally {
+      setSyncing(false);
+    }
+  }, [liveBackendEnabled, setLocations, setRules]);
+
+  useEffect(() => {
+    void syncRules();
+  }, [syncRules]);
 
   const areaOrSiteLocations = useMemo(
     () =>
@@ -46,9 +83,7 @@ export default function IsmartRuleEnginePage() {
   );
 
   const [selectedLocName, setSelectedLocName] = useState(
-    areaOrSiteLocations.find((l) => l.name.includes('Central Noida'))?.name ||
-      areaOrSiteLocations[0]?.name ||
-      'Central Noida Building'
+    areaOrSiteLocations[0]?.name || ''
   );
   const [viewMode, setViewMode] = useState<'LIST' | 'CREATE' | 'DETAIL'>('LIST');
   const [selectedRule, setSelectedRule] = useState<IsmartRule | null>(null);
@@ -429,9 +464,27 @@ export default function IsmartRuleEnginePage() {
           initialEmailGroup={emailGroup}
           initialNotifications={notifications}
           onClose={() => setNotifOpen(false)}
-          onTest={(msg) =>
-            addToast({ type: 'info', title: 'Test Notification Sent', message: msg })
-          }
+          onTest={async (msg) => {
+            if (liveBackendEnabled && getStoredToken()) {
+              try {
+                await sendRuleNotificationInBackend({
+                  title: `Rule Engine Test: ${ruleName || 'Notification'}`,
+                  message: msg,
+                  emails: emailGroups.find((g) => g.name === emailGroup)?.emails,
+                });
+                addToast({ type: 'success', title: 'Backend Notification Sent', message: msg });
+                return;
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Notification Failed',
+                  message: err instanceof Error ? err.message : 'Unable to send notification.',
+                });
+                return;
+              }
+            }
+            addToast({ type: 'info', title: 'Test Notification Sent', message: msg });
+          }}
           onSave={(grp, list) => {
             setEmailGroup(grp);
             setNotifications(list);
@@ -477,7 +530,29 @@ export default function IsmartRuleEnginePage() {
         title="Rule Engine"
         subtitle="Manage location-scoped automated trigger rules and email notification groups"
         breadcrumbs={[{ label: 'iSmartAccess BMS', href: '/ismart/locations' }, { label: 'Rule Engine' }]}
+        actions={
+          liveBackendEnabled ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-outline"
+              disabled={syncing}
+              onClick={() => void syncRules()}
+            >
+              <RefreshCw size={14} className={syncing ? 'spin' : ''} />
+              <span>{syncing ? 'Syncing...' : 'Sync Backend'}</span>
+            </button>
+          ) : undefined
+        }
       />
+
+      {syncError && (
+        <div className="alert alert-warning py-2 px-3 small mb-3 d-flex justify-content-between align-items-center">
+          <span>Backend sync warning: {syncError}</span>
+          <button type="button" className="btn btn-sm btn-link p-0" onClick={() => void syncRules()}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Top Location Scope Pill + Total Rules & Email Groups Summary */}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
@@ -494,6 +569,7 @@ export default function IsmartRuleEnginePage() {
             value={selectedLocName}
             onChange={(e) => setSelectedLocName(e.target.value)}
           >
+            <option value="">All Locations</option>
             {areaOrSiteLocations.map((l) => (
               <option key={l.id} value={l.name}>
                 {l.name}
@@ -619,7 +695,21 @@ export default function IsmartRuleEnginePage() {
                           role="switch"
                           checked={r.active}
                           aria-label={`Toggle ${r.name}`}
-                          onChange={() => {
+                          onChange={async () => {
+                            if (liveBackendEnabled && getStoredToken() && r.siteId && r.deviceId) {
+                              try {
+                                await toggleRuleInBackend(r);
+                                await syncRules();
+                                addToast({ type: 'info', title: r.active ? 'Rule Disabled' : 'Rule Enabled' });
+                              } catch (err) {
+                                addToast({
+                                  type: 'error',
+                                  title: 'Update Failed',
+                                  message: err instanceof Error ? err.message : 'Unable to update rule.',
+                                });
+                              }
+                              return;
+                            }
                             toggleRule(r.id);
                             addToast({ type: 'info', title: r.active ? 'Rule Disabled' : 'Rule Enabled' });
                           }}
@@ -632,7 +722,21 @@ export default function IsmartRuleEnginePage() {
                         type="button"
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete Rule"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken() && r.siteId && r.deviceId) {
+                            try {
+                              await deleteRuleInBackend(r);
+                              await syncRules();
+                              addToast({ type: 'info', title: 'Rule Deleted' });
+                            } catch (err) {
+                              addToast({
+                                type: 'error',
+                                title: 'Delete Failed',
+                                message: err instanceof Error ? err.message : 'Unable to delete rule.',
+                              });
+                            }
+                            return;
+                          }
                           deleteRule(r.id);
                           addToast({ type: 'info', title: 'Rule Deleted' });
                         }}

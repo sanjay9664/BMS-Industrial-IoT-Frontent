@@ -37,6 +37,22 @@ export function setStoredToken(token: string | null) {
   else localStorage.removeItem('sochiot_token');
 }
 
+export function getStoredRefreshToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('sochiot_refresh_token');
+}
+
+export function setStoredRefreshToken(token: string | null) {
+  if (typeof window === 'undefined') return;
+  if (token) localStorage.setItem('sochiot_refresh_token', token);
+  else localStorage.removeItem('sochiot_refresh_token');
+}
+
+export function clearStoredSession() {
+  setStoredToken(null);
+  setStoredRefreshToken(null);
+}
+
 export async function apiFetch<T = unknown>(
   path: string,
   options: RequestInit & { isMultipart?: boolean } = {}

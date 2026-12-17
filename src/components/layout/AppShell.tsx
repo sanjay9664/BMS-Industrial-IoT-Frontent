@@ -31,7 +31,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { apiFetch, getStoredToken, isStandaloneMode, setStoredToken } from '@/lib/api';
+import {
+  apiFetch,
+  clearStoredSession,
+  getStoredToken,
+  isStandaloneMode,
+} from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { useRealtimeWebSocket } from '@/hooks/useWebSocket';
 import {
@@ -326,8 +331,11 @@ export function AppHeader() {
             <button
               type="button"
               className="btn btn-sm btn-sochiot-outline py-1 px-2"
-              onClick={() => {
-                setStoredToken(null);
+              onClick={async () => {
+                if (!isStandaloneMode() && getStoredToken()) {
+                  await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
+                }
+                clearStoredSession();
                 queryClient.clear();
                 setUser(null);
               }}
@@ -444,7 +452,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     } else {
       apiFetch<AuthUser>('/auth/me')
         .then((u) => setUser(u))
-        .catch(() => setStoredToken(null))
+        .catch(() => clearStoredSession())
         .finally(() => setChecking(false));
     }
     return () => window.removeEventListener('sochiot:unauthorized', onUnauth);

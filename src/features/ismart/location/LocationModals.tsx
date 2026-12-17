@@ -41,19 +41,19 @@ export function LocationFormModal({
   const [code, setCode] = useState('');
   const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
-  const [city, setCity] = useState('Noida');
-  const [stateName, setStateName] = useState('Uttar Pradesh');
+  const [city, setCity] = useState('');
+  const [stateName, setStateName] = useState('');
   const [country, setCountry] = useState('India');
   const [zipCode, setZipCode] = useState('');
   const [timeZone, setTimeZone] = useState(TIMEZONES[0]);
-  const [latitude, setLatitude] = useState('28.5921');
-  const [longitude, setLongitude] = useState('77.3175');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
 
   // Asset fields
   const [assetCategory, setAssetCategory] = useState('Electrical');
 
   // Device fields
-  const [templateName, setTemplateName] = useState('Schneider EM6400 Meter');
+  const [templateName, setTemplateName] = useState('');
   const [serialOrMac, setSerialOrMac] = useState('');
   const [protocol, setProtocol] = useState('MODBUS_RTU');
   const [deviceStatus, setDeviceStatus] = useState<'ONLINE' | 'OFFLINE' | 'UNLINKED'>('ONLINE');
@@ -70,10 +70,10 @@ export function LocationFormModal({
       setCountry(editNode.country || 'India');
       setZipCode(editNode.zipCode || '');
       setTimeZone(editNode.timeZone || TIMEZONES[0]);
-      setLatitude(typeof editNode.latitude === 'number' ? String(editNode.latitude) : '28.5921');
-      setLongitude(typeof editNode.longitude === 'number' ? String(editNode.longitude) : '77.3175');
+      setLatitude(typeof editNode.latitude === 'number' ? String(editNode.latitude) : '');
+      setLongitude(typeof editNode.longitude === 'number' ? String(editNode.longitude) : '');
       setAssetCategory(editNode.assetCategory || 'Electrical');
-      setTemplateName(editNode.templateName || 'Schneider EM6400 Meter');
+      setTemplateName(editNode.templateName || '');
       setSerialOrMac(editNode.serialOrMac || '');
       setProtocol(editNode.protocol || 'MODBUS_RTU');
       setDeviceStatus(editNode.deviceStatus || 'ONLINE');
@@ -82,15 +82,15 @@ export function LocationFormModal({
       setCode('');
       setAddressLine1(parentNode?.addressLine1 || '');
       setAddressLine2('');
-      setCity(parentNode?.city || 'Noida');
-      setStateName(parentNode?.state || 'Uttar Pradesh');
+      setCity(parentNode?.city || '');
+      setStateName(parentNode?.state || '');
       setCountry(parentNode?.country || 'India');
       setZipCode(parentNode?.zipCode || '');
       setTimeZone(parentNode?.timeZone || TIMEZONES[0]);
-      setLatitude('28.5921');
-      setLongitude('77.3175');
+      setLatitude('');
+      setLongitude('');
       setAssetCategory('Electrical');
-      setTemplateName('Schneider EM6400 Meter');
+      setTemplateName('');
       setSerialOrMac('');
       setProtocol('MODBUS_RTU');
       setDeviceStatus('ONLINE');

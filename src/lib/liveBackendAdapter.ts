@@ -9,7 +9,15 @@ import type {
   RawEventDocument,
   TenantSummary,
 } from '@/types/domain';
-import { ApiError, getApiBaseUrl, getStoredToken, setStoredToken } from './api';
+import {
+  ApiError,
+  clearStoredSession,
+  getApiBaseUrl,
+  getStoredRefreshToken,
+  getStoredToken,
+  setStoredRefreshToken,
+  setStoredToken,
+} from './api';
 
 const CONFIG_API_BASE = import.meta.env.VITE_CONFIG_API_URL || '/api/config/v1';
 const EVENT_API_BASE = import.meta.env.VITE_EVENT_API_URL || '/api/events/v1';
@@ -23,10 +31,48 @@ interface RawHttpResult<T = unknown> {
   details?: unknown;
 }
 
-async function rawRequest<T = unknown>(
+let inflightRefresh: Promise<string | null> | null = null;
+
+async function attemptAccessTokenRefresh(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh;
+  const bmsBase = getApiBaseUrl();
+  const refreshToken = getStoredRefreshToken();
+
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(`${bmsBase}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { accessToken?: string; token?: string; refreshToken?: string };
+        accessToken?: string;
+        token?: string;
+        refreshToken?: string;
+      };
+      const payload = json.data || json;
+      const nextAccess = payload.accessToken || payload.token;
+      if (!nextAccess) return null;
+      setStoredToken(nextAccess);
+      if (payload.refreshToken) setStoredRefreshToken(payload.refreshToken);
+      return nextAccess;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
+}
+
+export async function rawRequest<T = unknown>(
   baseUrl: string,
   path: string,
-  options: RequestInit & { isMultipart?: boolean } = {}
+  options: RequestInit & { isMultipart?: boolean; _retriedAuth?: boolean } = {}
 ): Promise<RawHttpResult<T>> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
@@ -41,6 +87,8 @@ async function rawRequest<T = unknown>(
   let res: Response;
   try {
     res = await fetch(`${baseUrl}${path}`, {
+      cache: 'no-store',
+      credentials: 'include',
       ...options,
       headers,
     });
@@ -52,8 +100,20 @@ async function rawRequest<T = unknown>(
     );
   }
 
+  const isAuthEndpoint =
+    path.startsWith('/auth/login') ||
+    path.startsWith('/auth/refresh') ||
+    path.startsWith('/auth/logout');
+
+  if (res.status === 401 && !isAuthEndpoint && !options._retriedAuth) {
+    const refreshed = await attemptAccessTokenRefresh();
+    if (refreshed) {
+      return rawRequest<T>(baseUrl, path, { ...options, _retriedAuth: true });
+    }
+  }
+
   if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
-    setStoredToken(null);
+    clearStoredSession();
     window.dispatchEvent(new CustomEvent('sochiot:unauthorized'));
   }
 
@@ -73,6 +133,7 @@ async function rawRequest<T = unknown>(
     success?: boolean;
     data?: T;
     error?: { code?: string; message?: string; details?: unknown };
+    message?: string;
   };
 
   if (!res.ok || json.success === false) {
@@ -81,7 +142,7 @@ async function rawRequest<T = unknown>(
       status: res.status,
       data: json.data as T,
       errorCode: json?.error?.code || 'API_ERROR',
-      errorMessage: json?.error?.message || `Request failed (${res.status})`,
+      errorMessage: json?.error?.message || json?.message || `Request failed (${res.status})`,
       details: json?.error?.details,
     };
   }
@@ -93,7 +154,7 @@ async function rawRequest<T = unknown>(
   };
 }
 
-async function strictRequest<T = unknown>(
+export async function strictRequest<T = unknown>(
   baseUrl: string,
   path: string,
   options?: RequestInit & { isMultipart?: boolean }
@@ -268,12 +329,28 @@ export async function liveBackendFetch<T = unknown>(
       ...options,
       body: JSON.stringify({ ...bodyObj, rememberMe: true }),
     });
+    const accessToken = data.accessToken || data.token;
+    if (accessToken) setStoredToken(accessToken);
+    if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
     return {
-      token: data.accessToken || data.token,
-      accessToken: data.accessToken || data.token,
+      token: accessToken,
+      accessToken,
       refreshToken: data.refreshToken,
       user: normalizeUser(data.user || {}),
     } as unknown as T;
+  }
+
+  if (pathname === '/auth/logout' && method === 'POST') {
+    const refreshToken = getStoredRefreshToken();
+    try {
+      await rawRequest(bmsBase, '/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      });
+    } finally {
+      clearStoredSession();
+    }
+    return { message: 'Logged out' } as unknown as T;
   }
 
   if (pathname === '/auth/me') {

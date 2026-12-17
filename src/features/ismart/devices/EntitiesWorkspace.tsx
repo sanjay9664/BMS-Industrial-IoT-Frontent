@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Cpu, Eye, Layers, PlusCircle, Radio, Search, Trash2 } from 'lucide-react';
+import { getStoredToken, isStandaloneMode } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
+import {
+  createDeviceEntityInBackend,
+  createModuleGroupInBackend,
+  createNetworkingGatewayInBackend,
+  deleteDeviceEntityInBackend,
+  deleteModuleGroupInBackend,
+} from '../ismartApi';
 import { useIsmartStore } from '../ismartStore';
 import {
   CreateDeviceForm,
@@ -12,7 +20,12 @@ import { ItemDetailPage } from './ItemDetailPage';
 
 export type EntitiesSubTab = 'NETWORKING_GATEWAY' | 'MODULE_GROUPS' | 'DEVICES';
 
-export function EntitiesWorkspace() {
+export function EntitiesWorkspace({
+  onSyncBackend,
+}: {
+  onSyncBackend?: () => Promise<void>;
+}) {
+  const liveBackendEnabled = !isStandaloneMode();
   const locations = useIsmartStore((s) => s.locations);
   const networkTemplates = useIsmartStore((s) => s.networkTemplates);
   const moduleTypes = useIsmartStore((s) => s.moduleTypes);
@@ -77,7 +90,31 @@ export function EntitiesWorkspace() {
           locations={locations}
           networkTemplates={networkTemplates}
           onBack={() => setCreatingMode(null)}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createNetworkingGatewayInBackend(payload, locations);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Gateway Claim Created',
+                  message: `${payload.name} queued in Config Engine.`,
+                });
+                setCreatingMode(null);
+                setActiveTab('MODULE_GROUPS');
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Create Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Networking Gateway.',
+                });
+              }
+              return;
+            }
             const created = addNetworkingGateway(payload);
             addToast({
               type: 'success',
@@ -99,7 +136,31 @@ export function EntitiesWorkspace() {
           locations={locations}
           moduleTypes={moduleTypes}
           onBack={() => setCreatingMode(null)}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createModuleGroupInBackend(payload, locations);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Module Group Created',
+                  message: `${payload.name} saved to Config Engine.`,
+                });
+                setCreatingMode(null);
+                setActiveTab('DEVICES');
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Create Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Module Group.',
+                });
+              }
+              return;
+            }
             const created = addModuleGroup(payload);
             addToast({
               type: 'success',
@@ -123,7 +184,30 @@ export function EntitiesWorkspace() {
           deviceTemplates={deviceTemplates}
           moduleTemplates={moduleTemplates}
           onBack={() => setCreatingMode(null)}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createDeviceEntityInBackend(payload, locations);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Device Created',
+                  message: `${payload.name} saved to BMS Backend.`,
+                });
+                setCreatingMode(null);
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Create Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Device.',
+                });
+              }
+              return;
+            }
             const created = addDeviceEntity(payload);
             addToast({
               type: 'success',
@@ -215,7 +299,14 @@ export function EntitiesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredGateways.map((gw, idx) => (
+              {filteredGateways.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="text-center text-muted py-5">
+                    No Networking Gateways added yet. Click <strong>Create Networking Hardware</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredGateways.map((gw, idx) => (
                 <tr
                   key={gw.id}
                   title={gw.name}
@@ -281,7 +372,7 @@ export function EntitiesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -302,7 +393,14 @@ export function EntitiesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredGroups.map((mg, idx) => (
+              {filteredGroups.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="text-center text-muted py-5">
+                    No Module Groups added yet. Click <strong>Create Module Group</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredGroups.map((mg, idx) => (
                 <tr
                   key={mg.id}
                   title={mg.name}
@@ -344,7 +442,17 @@ export function EntitiesWorkspace() {
                         type="button"
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken()) {
+                            try {
+                              await deleteModuleGroupInBackend(mg, locations);
+                              if (onSyncBackend) await onSyncBackend();
+                              addToast({ type: 'info', title: 'Module Group Deleted' });
+                            } catch (err) {
+                              addToast({ type: 'error', title: 'Delete Failed', message: err instanceof Error ? err.message : 'Unable to delete' });
+                            }
+                            return;
+                          }
                           deleteModuleGroup(mg.id);
                           addToast({ type: 'info', title: 'Module Group Deleted' });
                         }}
@@ -354,7 +462,7 @@ export function EntitiesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -376,7 +484,14 @@ export function EntitiesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredDevices.map((dev, idx) => (
+              {filteredDevices.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center text-muted py-5">
+                    No Devices added yet. Click <strong>Create Device</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredDevices.map((dev, idx) => (
                 <tr
                   key={dev.id}
                   title={dev.name}
@@ -419,7 +534,17 @@ export function EntitiesWorkspace() {
                         type="button"
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken()) {
+                            try {
+                              await deleteDeviceEntityInBackend(dev, locations);
+                              if (onSyncBackend) await onSyncBackend();
+                              addToast({ type: 'info', title: 'Device Deleted' });
+                            } catch (err) {
+                              addToast({ type: 'error', title: 'Delete Failed', message: err instanceof Error ? err.message : 'Unable to delete' });
+                            }
+                            return;
+                          }
                           deleteDeviceEntity(dev.id);
                           addToast({ type: 'info', title: 'Device Deleted' });
                         }}
@@ -429,7 +554,7 @@ export function EntitiesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>

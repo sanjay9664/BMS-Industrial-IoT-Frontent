@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   Briefcase,
@@ -11,8 +11,10 @@ import {
   Map as MapIcon,
   MapPin,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 import { PageHeader, StatusBadge } from '@/components/common/Primitives';
+import { getStoredToken, isStandaloneMode } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 import { IsmartLocationNode, IsmartLocationType, useIsmartStore } from './ismartStore';
 import {
@@ -22,6 +24,12 @@ import {
   getBreadcrumbPath,
   getNextChildType,
 } from './location/locationHelpers';
+import {
+  createLocationInBackend,
+  deleteLocationInBackend,
+  fetchLocationsFromBackend,
+  updateLocationInBackend,
+} from './location/ismartLocationApi';
 import { LocationIllustration } from './location/LocationIllustration';
 import { LocationTree } from './location/LocationTree';
 import { LocationMapView } from './location/LocationMapView';
@@ -69,13 +77,50 @@ export default function IsmartLocationsPage() {
   const locations = useIsmartStore((s) => s.locations);
   const activeScopeId = useIsmartStore((s) => s.activeScopeId);
   const setActiveScopeId = useIsmartStore((s) => s.setActiveScopeId);
+  const setLocations = useIsmartStore((s) => s.setLocations);
   const addLocation = useIsmartStore((s) => s.addLocation);
   const updateLocation = useIsmartStore((s) => s.updateLocation);
   const deleteLocation = useIsmartStore((s) => s.deleteLocation);
   const addToast = useUiStore((s) => s.addToast);
 
-  const [selectedId, setSelectedId] = useState<string>('loc-area-noida');
+  const [selectedId, setSelectedId] = useState<string>('');
   const [showMap, setShowMap] = useState<boolean>(false);
+  const [syncing, setSyncing] = useState<boolean>(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const liveBackendEnabled = !isStandaloneMode();
+
+  const syncLocations = useCallback(async (preferredId?: string) => {
+    if (!liveBackendEnabled) return;
+    if (!getStoredToken()) {
+      setSyncError('Not signed in to BMS Backend. Please log in first so Locations sync with the backend database.');
+      return;
+    }
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const items = await fetchLocationsFromBackend();
+      setLocations(items);
+      if (preferredId && items.some((n) => n.id === preferredId)) {
+        setSelectedId(preferredId);
+      } else if (items.length > 0) {
+        const defaultSelect =
+          items.find((n) => n.type === 'SITE_BUILDING') ||
+          items.find((n) => n.type === 'AREA') ||
+          items[0];
+        setSelectedId((cur) => (cur && items.some((n) => n.id === cur) ? cur : defaultSelect.id));
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load locations from backend';
+      setSyncError(msg);
+    } finally {
+      setSyncing(false);
+    }
+  }, [liveBackendEnabled, setLocations]);
+
+  useEffect(() => {
+    void syncLocations();
+  }, [syncLocations]);
 
   const [formModal, setFormModal] = useState<{
     open: boolean;
@@ -217,6 +262,19 @@ export default function IsmartLocationsPage() {
               </label>
             </div>
 
+            {liveBackendEnabled && (
+              <button
+                type="button"
+                className="btn btn-sm btn-sochiot-outline"
+                disabled={syncing}
+                onClick={() => void syncLocations()}
+                title="Sync hierarchy from BMS Backend"
+              >
+                <RefreshCw size={14} className={syncing ? 'spin' : ''} />
+                <span>{syncing ? 'Syncing...' : 'Sync Backend'}</span>
+              </button>
+            )}
+
             {selectedNode && nextChildType ? (
               <button
                 type="button"
@@ -240,6 +298,15 @@ export default function IsmartLocationsPage() {
         }
       />
 
+      {syncError && (
+        <div className="alert alert-warning py-2 px-3 small mb-3 d-flex justify-content-between align-items-center">
+          <span>Backend sync warning: {syncError}</span>
+          <button type="button" className="btn btn-sm btn-link p-0" onClick={() => void syncLocations()}>
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Compact Scope Breadcrumb Bar */}
       <div
         className="d-flex flex-wrap align-items-center gap-1 mb-3 px-3 py-2 bg-white rounded-3 border"
@@ -248,21 +315,25 @@ export default function IsmartLocationsPage() {
         <nav aria-label="Location scope path" className="d-flex flex-wrap align-items-center gap-1">
           <Crosshair size={14} className="text-primary me-1" />
           <span className="text-muted small me-1">Scope:</span>
-          {scopeBreadcrumb.map((crumb, idx) => (
-            <React.Fragment key={crumb.id}>
-              {idx > 0 && <ChevronRight size={13} className="text-muted" />}
-              <button
-                type="button"
-                className={`btn btn-sm btn-link text-decoration-none p-0 px-1 ${
-                  crumb.id === selectedNode?.id ? 'fw-bold text-primary' : 'text-secondary'
-                }`}
-                style={{ fontSize: 12.5 }}
-                onClick={() => setSelectedId(crumb.id)}
-              >
-                {crumb.name}
-              </button>
-            </React.Fragment>
-          ))}
+          {scopeBreadcrumb.length === 0 ? (
+            <span className="text-muted small">No location selected</span>
+          ) : (
+            scopeBreadcrumb.map((crumb, idx) => (
+              <React.Fragment key={crumb.id}>
+                {idx > 0 && <ChevronRight size={13} className="text-muted" />}
+                <button
+                  type="button"
+                  className={`btn btn-sm btn-link text-decoration-none p-0 px-1 ${
+                    crumb.id === selectedNode?.id ? 'fw-bold text-primary' : 'text-secondary'
+                  }`}
+                  style={{ fontSize: 12.5 }}
+                  onClick={() => setSelectedId(crumb.id)}
+                >
+                  {crumb.name}
+                </button>
+              </React.Fragment>
+            ))
+          )}
         </nav>
       </div>
 
@@ -291,7 +362,27 @@ export default function IsmartLocationsPage() {
 
           {/* Right Dynamic Detail Panel */}
           <div className="col-lg-8 col-xl-9">
-            {selectedNode && (
+            {!selectedNode ? (
+              <div className="sochiot-card h-100 d-flex flex-column align-items-center justify-content-center text-center py-5">
+                <div className="my-2">
+                  <LocationIllustration type="COMPANY" />
+                </div>
+                <h5 className="fw-bold mt-2 mb-1" style={{ color: '#0F172A' }}>
+                  No Locations Added Yet
+                </h5>
+                <p className="text-muted small mb-3" style={{ maxWidth: 420 }}>
+                  Start building your 7-level hierarchy from scratch: Company → Organization → Zone → Area → Site / Building → Asset → Device.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sochiot-primary px-4"
+                  onClick={() => openAddChild(null)}
+                >
+                  <Plus size={15} />
+                  <span>Add Company</span>
+                </button>
+              </div>
+            ) : (
               <div className="sochiot-card h-100 d-flex flex-column justify-content-between">
                 <div>
                   {/* 7-level hierarchy chain indicator */}
@@ -513,7 +604,45 @@ export default function IsmartLocationsPage() {
         parentNode={formModal.parentNode}
         editNode={formModal.editNode}
         onClose={() => setFormModal((f) => ({ ...f, open: false }))}
-        onSubmit={(payload) => {
+        onSubmit={async (payload) => {
+          if (liveBackendEnabled) {
+            if (!getStoredToken()) {
+              addToast({
+                type: 'error',
+                title: 'Login Required',
+                message: 'Please sign in first so changes hit BMS Backend APIs.',
+              });
+              return;
+            }
+            try {
+              if (formModal.mode === 'edit' && formModal.editNode) {
+                await updateLocationInBackend(formModal.editNode.id, payload, locations);
+                await syncLocations(formModal.editNode.id);
+                addToast({
+                  type: 'success',
+                  title: `${formatLocationTypeLabel(payload.type)} Updated`,
+                  message: `${payload.name} updated in backend.`,
+                });
+              } else {
+                const createdId = await createLocationInBackend(payload, locations);
+                await syncLocations(createdId);
+                addToast({
+                  type: 'success',
+                  title: `${formatLocationTypeLabel(createdId ? payload.type : payload.type)} Created`,
+                  message: `${payload.name} saved to backend.`,
+                });
+              }
+              setFormModal((f) => ({ ...f, open: false }));
+            } catch (err) {
+              addToast({
+                type: 'error',
+                title: 'Backend Save Failed',
+                message: err instanceof Error ? err.message : 'Unable to save location to backend.',
+              });
+            }
+            return;
+          }
+
           if (formModal.mode === 'edit' && formModal.editNode) {
             updateLocation(formModal.editNode.id, payload);
             addToast({
@@ -542,7 +671,34 @@ export default function IsmartLocationsPage() {
         }
         onClose={() => setViewModalNode(null)}
         onEdit={openEditNode}
-        onDelete={(node) => {
+        onDelete={async (node) => {
+          if (liveBackendEnabled) {
+            if (!getStoredToken()) {
+              addToast({
+                type: 'error',
+                title: 'Login Required',
+                message: 'Please sign in first so deletions hit BMS Backend APIs.',
+              });
+              return;
+            }
+            try {
+              await deleteLocationInBackend(node, locations);
+              setViewModalNode(null);
+              await syncLocations(node.parentId || undefined);
+              addToast({
+                type: 'info',
+                title: `${formatLocationTypeLabel(node.type)} Deleted`,
+                message: `${node.name} removed from backend.`,
+              });
+            } catch (err) {
+              addToast({
+                type: 'error',
+                title: 'Delete Failed',
+                message: err instanceof Error ? err.message : 'Unable to delete node.',
+              });
+            }
+            return;
+          }
           deleteLocation(node.id);
           setViewModalNode(null);
           setSelectedId(node.parentId || locations[0]?.id || '');

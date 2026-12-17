@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowLeft, Cpu, Eye, Pencil, Radio } from 'lucide-react';
 import { Modal } from '@/components/common/Primitives';
+import { getStoredToken, isStandaloneMode } from '@/lib/api';
 import type { DetailRecord } from './DetailModalViews';
+import {
+  deleteDeviceEntityInBackend,
+  updateDeviceEntityInBackend,
+} from '../ismartApi';
 import { useIsmartStore, type ModuleTemplateField, type TemplateDataType } from '../ismartStore';
 import { useUiStore } from '@/stores/uiStore';
 
@@ -25,6 +30,7 @@ export function ItemDetailPage({
   onBack: () => void;
   onSelectDetail?: (next: DetailRecord) => void;
 }) {
+  const locations = useIsmartStore((s) => s.locations);
   const deviceTemplates = useIsmartStore((s) => s.deviceTemplates);
   const moduleTemplates = useIsmartStore((s) => s.moduleTemplates);
   const networkingGateways = useIsmartStore((s) => s.networkingGateways);
@@ -37,6 +43,7 @@ export function ItemDetailPage({
   const updateDeviceEntity = useIsmartStore((s) => s.updateDeviceEntity);
   const deleteDeviceEntity = useIsmartStore((s) => s.deleteDeviceEntity);
   const addToast = useUiStore((s) => s.addToast);
+  const liveBackendEnabled = !isStandaloneMode();
 
   const [modFieldTab, setModFieldTab] = useState<'SETTING' | 'EVENT'>('SETTING');
   const [addFieldOpen, setAddFieldOpen] = useState(false);
@@ -970,7 +977,19 @@ export function ItemDetailPage({
                 <button
                   type="button"
                   className="btn btn-sm btn-danger px-4"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (liveBackendEnabled && getStoredToken()) {
+                      try {
+                        await deleteDeviceEntityInBackend(liveDev, locations);
+                      } catch (err) {
+                        addToast({
+                          type: 'error',
+                          title: 'Delete Failed',
+                          message: err instanceof Error ? err.message : 'Unable to delete device.',
+                        });
+                        return;
+                      }
+                    }
                     deleteDeviceEntity(liveDev.id);
                     addToast({ type: 'info', title: 'Device Deleted' });
                     onBack();
@@ -1052,8 +1071,8 @@ export function ItemDetailPage({
                   type="button"
                   className="btn btn-sm btn-sochiot-primary px-4"
                   disabled={!editDevForm.name.trim()}
-                  onClick={() => {
-                    updateDeviceEntity(liveDev.id, {
+                  onClick={async () => {
+                    const patch = {
                       name: editDevForm.name.trim(),
                       hardwareId: editDevForm.hardwareId.trim(),
                       hardwareMode: editDevForm.hardwareMode,
@@ -1063,7 +1082,20 @@ export function ItemDetailPage({
                       locationPath: editDevForm.locationPath.trim(),
                       latitude: editDevForm.latitude.trim(),
                       longitude: editDevForm.longitude.trim(),
-                    });
+                    };
+                    if (liveBackendEnabled && getStoredToken()) {
+                      try {
+                        await updateDeviceEntityInBackend(liveDev, patch, locations);
+                      } catch (err) {
+                        addToast({
+                          type: 'error',
+                          title: 'Update Failed',
+                          message: err instanceof Error ? err.message : 'Unable to update device.',
+                        });
+                        return;
+                      }
+                    }
+                    updateDeviceEntity(liveDev.id, patch);
                     addToast({ type: 'success', title: 'Device Updated' });
                     setEditDevOpen(false);
                   }}
