@@ -1,8 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Download, Eye, FileSpreadsheet, PlusCircle, Search, Trash2, Upload } from 'lucide-react';
 import { Modal } from '@/components/common/Primitives';
+import { getStoredToken, isStandaloneMode } from '@/lib/api';
 import { downloadXlsxWorkbook, parseSpreadsheetFileToCsv } from '@/lib/spreadsheet';
 import { useUiStore } from '@/stores/uiStore';
+import {
+  createDeviceTemplateInBackend,
+  createModuleTemplateInBackend,
+  createModuleTypeInBackend,
+  createNetworkTemplateInBackend,
+  deleteModuleTemplateInBackend,
+  retireDeviceTemplateInBackend,
+  retireModuleTypeInBackend,
+  retireNetworkTemplateInBackend,
+} from '../ismartApi';
 import { useIsmartStore } from '../ismartStore';
 import {
   AddDeviceTemplateForm,
@@ -15,7 +26,12 @@ import { ItemDetailPage } from './ItemDetailPage';
 
 export type TemplateSubTab = 'NETWORK_TEMPLATE' | 'MODULE_TYPE' | 'MODULE_TEMPLATE' | 'DEVICE_TEMPLATE';
 
-export function TemplatesWorkspace() {
+export function TemplatesWorkspace({
+  onSyncBackend,
+}: {
+  onSyncBackend?: () => Promise<void>;
+}) {
+  const liveBackendEnabled = !isStandaloneMode();
   const networkTemplates = useIsmartStore((s) => s.networkTemplates);
   const moduleTypes = useIsmartStore((s) => s.moduleTypes);
   const moduleTemplates = useIsmartStore((s) => s.moduleTemplates);
@@ -76,7 +92,31 @@ export function TemplatesWorkspace() {
       <div className="sochiot-elevated-card">
         <AddNetworkTemplateForm
           onBack={() => setAddingMode(null)}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createNetworkTemplateInBackend(payload);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Network Node Template Added',
+                  message: `${payload.name} saved to Config Engine.`,
+                });
+                setAddingMode(null);
+                setActiveTab('MODULE_TYPE');
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Save Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Network Template.',
+                });
+              }
+              return;
+            }
             const created = addNetworkTemplate(payload);
             addToast({
               type: 'success',
@@ -96,7 +136,31 @@ export function TemplatesWorkspace() {
       <div className="sochiot-elevated-card">
         <AddModuleTypeForm
           onBack={() => setAddingMode(null)}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createModuleTypeInBackend(payload);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Module Type Added',
+                  message: `${payload.displayName} saved to Config Engine.`,
+                });
+                setAddingMode(null);
+                setActiveTab('MODULE_TEMPLATE');
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Save Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Module Type.',
+                });
+              }
+              return;
+            }
             const created = addModuleType(payload);
             addToast({
               type: 'success',
@@ -117,7 +181,31 @@ export function TemplatesWorkspace() {
         <AddModuleTemplateForm
           moduleTypes={moduleTypes}
           onBack={() => setAddingMode(null)}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createModuleTemplateInBackend(payload);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Module Template Added',
+                  message: `${payload.name} saved to BMS Profiles.`,
+                });
+                setAddingMode(null);
+                setActiveTab('DEVICE_TEMPLATE');
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Save Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Module Template.',
+                });
+              }
+              return;
+            }
             const created = addModuleTemplate(payload);
             addToast({
               type: 'success',
@@ -143,7 +231,30 @@ export function TemplatesWorkspace() {
             const found = moduleTemplates.find((m) => m.name === modName);
             if (found) setDetail({ kind: 'MODULE_TEMPLATE', item: found });
           }}
-          onSave={(payload) => {
+          onSave={async (payload) => {
+            if (liveBackendEnabled) {
+              if (!getStoredToken()) {
+                addToast({ type: 'error', title: 'Login Required', message: 'Please sign in first.' });
+                return;
+              }
+              try {
+                await createDeviceTemplateInBackend(payload);
+                if (onSyncBackend) await onSyncBackend();
+                addToast({
+                  type: 'success',
+                  title: 'Device Template Added',
+                  message: `${payload.name} saved to Config Engine.`,
+                });
+                setAddingMode(null);
+              } catch (err) {
+                addToast({
+                  type: 'error',
+                  title: 'Save Failed',
+                  message: err instanceof Error ? err.message : 'Unable to create Device Template.',
+                });
+              }
+              return;
+            }
             const created = addDeviceTemplate(payload);
             addToast({
               type: 'success',
@@ -251,7 +362,14 @@ export function TemplatesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredNetwork.map((nt, idx) => (
+              {filteredNetwork.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center text-muted py-5">
+                    No Network Templates added yet. Click <strong>Add Network Node Template</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredNetwork.map((nt, idx) => (
                 <tr
                   key={nt.id}
                   title={nt.name}
@@ -287,7 +405,17 @@ export function TemplatesWorkspace() {
                         type="button"
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken()) {
+                            try {
+                              await retireNetworkTemplateInBackend(nt.id);
+                              if (onSyncBackend) await onSyncBackend();
+                              addToast({ type: 'info', title: 'Network Template Retired' });
+                            } catch (err) {
+                              addToast({ type: 'error', title: 'Delete Failed', message: err instanceof Error ? err.message : 'Unable to retire' });
+                            }
+                            return;
+                          }
                           deleteNetworkTemplate(nt.id);
                           addToast({ type: 'info', title: 'Network Template Deleted' });
                         }}
@@ -297,7 +425,7 @@ export function TemplatesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -316,7 +444,14 @@ export function TemplatesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredModuleTypes.map((mt, idx) => (
+              {filteredModuleTypes.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-center text-muted py-5">
+                    No Module Types added yet. Click <strong>Add Module Type</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredModuleTypes.map((mt, idx) => (
                 <tr
                   key={mt.id}
                   title={mt.displayName}
@@ -351,7 +486,17 @@ export function TemplatesWorkspace() {
                         type="button"
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken()) {
+                            try {
+                              await retireModuleTypeInBackend(mt.id);
+                              if (onSyncBackend) await onSyncBackend();
+                              addToast({ type: 'info', title: 'Module Type Retired' });
+                            } catch (err) {
+                              addToast({ type: 'error', title: 'Delete Failed', message: err instanceof Error ? err.message : 'Unable to retire' });
+                            }
+                            return;
+                          }
                           deleteModuleType(mt.id);
                           addToast({ type: 'info', title: 'Module Type Deleted' });
                         }}
@@ -361,7 +506,7 @@ export function TemplatesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -381,7 +526,14 @@ export function TemplatesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredModuleTemplates.map((mod, idx) => (
+              {filteredModuleTemplates.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center text-muted py-5">
+                    No Module Templates added yet. Click <strong>Add Module Template</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredModuleTemplates.map((mod, idx) => (
                 <tr
                   key={mod.id}
                   title={mod.name}
@@ -419,7 +571,17 @@ export function TemplatesWorkspace() {
                         type="button"
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken()) {
+                            try {
+                              await deleteModuleTemplateInBackend(mod.id);
+                              if (onSyncBackend) await onSyncBackend();
+                              addToast({ type: 'info', title: 'Module Template Deleted' });
+                            } catch (err) {
+                              addToast({ type: 'error', title: 'Delete Failed', message: err instanceof Error ? err.message : 'Unable to delete' });
+                            }
+                            return;
+                          }
                           deleteModuleTemplate(mod.id);
                           addToast({ type: 'info', title: 'Module Template Deleted' });
                         }}
@@ -429,7 +591,7 @@ export function TemplatesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -449,7 +611,14 @@ export function TemplatesWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredDeviceTemplates.map((dt, idx) => (
+              {filteredDeviceTemplates.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center text-muted py-5">
+                    No Device Templates added yet. Click <strong>Add Device Template</strong> to create one.
+                  </td>
+                </tr>
+              ) : (
+                filteredDeviceTemplates.map((dt, idx) => (
                 <tr
                   key={dt.id}
                   title={dt.name}
@@ -486,7 +655,17 @@ export function TemplatesWorkspace() {
                         className="btn btn-sm btn-light border p-1 px-2 text-danger"
                         title="Delete"
                         disabled={dt.inUseEntities > 0}
-                        onClick={() => {
+                        onClick={async () => {
+                          if (liveBackendEnabled && getStoredToken()) {
+                            try {
+                              await retireDeviceTemplateInBackend(dt.id);
+                              if (onSyncBackend) await onSyncBackend();
+                              addToast({ type: 'info', title: 'Device Template Retired' });
+                            } catch (err) {
+                              addToast({ type: 'error', title: 'Delete Failed', message: err instanceof Error ? err.message : 'Unable to retire' });
+                            }
+                            return;
+                          }
                           deleteDeviceTemplate(dt.id);
                           addToast({ type: 'info', title: 'Device Template Deleted' });
                         }}
@@ -496,7 +675,7 @@ export function TemplatesWorkspace() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>

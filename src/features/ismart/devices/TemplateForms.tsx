@@ -291,7 +291,7 @@ export function AddModuleTemplateForm({
   onSave: (payload: Omit<ModuleTemplateItem, 'id' | 'lastUpdated'>) => void;
 }) {
   const [name, setName] = useState('');
-  const [moduleType, setModuleType] = useState(moduleTypes[0]?.name || 'general');
+  const [moduleType, setModuleType] = useState(moduleTypes[0]?.name || '');
   const [moduleSubType, setModuleSubType] = useState('');
   const [fieldTab, setFieldTab] = useState<'SETTING' | 'EVENT'>('SETTING');
   const [settingFields, setSettingFields] = useState<ModuleTemplateField[]>([
@@ -542,7 +542,7 @@ export function AddDeviceTemplateForm({
   const [modules, setModules] = useState<DeviceTemplateModuleRef[]>([
     {
       id: makeId('dm'),
-      moduleType: moduleTypes[0]?.name || 'general',
+      moduleType: moduleTypes[0]?.name || '',
       moduleTemplate: moduleTemplates[0]?.name || '',
       moduleName: '',
       moduleNumber: '1',

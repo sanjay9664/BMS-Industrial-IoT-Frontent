@@ -38,6 +38,7 @@ import IsmartLocationsPage from '@/features/ismart/IsmartLocationsPage';
 import IsmartDevicesModulesPage from '@/features/ismart/IsmartDevicesModulesPage';
 import IsmartRuleEnginePage from '@/features/ismart/IsmartRuleEnginePage';
 import IsmartReportsPage from '@/features/ismart/IsmartReportsPage';
+import { useIsmartStore } from '@/features/ismart/ismartStore';
 
 describe('SochIoT UI Components & Schemas', () => {
   it('renders StatCard, StatusBadge, and NotFoundPage accurately', () => {
@@ -356,15 +357,27 @@ describe('SochIoT UI Components & Schemas', () => {
     cleanup();
 
     const wrap = (node: React.ReactNode) => <MemoryRouter>{node}</MemoryRouter>;
+    localStorage.removeItem('sochiot_ismart_bms_v1');
+
+    // Starts cleanly with zero dummy seed data
+    expect(useIsmartStore.getState().locations).toHaveLength(0);
+    expect(useIsmartStore.getState().networkingGateways).toHaveLength(0);
+    expect(useIsmartStore.getState().networkTemplates).toHaveLength(0);
+    expect(useIsmartStore.getState().deviceEntities).toHaveLength(0);
+    expect(useIsmartStore.getState().rules).toHaveLength(0);
 
     render(wrap(<IsmartLocationsPage />));
     expect(screen.getByRole('heading', { name: 'Locations' })).toBeInTheDocument();
-    expect(screen.getByText('Show Map')).toBeInTheDocument();
-    expect(screen.getAllByText('Site / Building').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Asset').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Device').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByLabelText('Actions for Noida Sector 62 Area'));
-    expect(screen.getAllByText('Add Site / Building').length).toBeGreaterThan(0);
+    expect(screen.getByText('No Locations Added Yet')).toBeInTheDocument();
+    // Create first Company from scratch
+    fireEvent.click(screen.getAllByRole('button', { name: /Add Company/i })[0]);
+    fireEvent.change(screen.getByPlaceholderText(/Enter Company name/i), {
+      target: { value: 'Acme Corp' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Create Company/i }));
+    expect(screen.getByRole('heading', { name: 'Acme Corp' })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Actions for Acme Corp'));
+    expect(screen.getAllByText('Add Organization').length).toBeGreaterThan(0);
     expect(screen.getAllByText('View Details').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Scope').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByLabelText('Show Map'));
@@ -373,52 +386,48 @@ describe('SochIoT UI Components & Schemas', () => {
 
     render(wrap(<IsmartDevicesModulesPage />));
     expect(screen.getByRole('heading', { name: 'Entities' })).toBeInTheDocument();
-    // Networking Gateway opens first inside Entities
-    expect(screen.getByRole('button', { name: /Create Networking Hardware/i })).toBeInTheDocument();
-    expect(screen.getByText('419C_SOCHIOT SAAS Ver 2.0_VFD')).toBeInTheDocument();
-    // Clicking row opens full-page View Networking Hardware detail view
-    fireEvent.click(screen.getByText('419C_SOCHIOT SAAS Ver 2.0_VFD'));
-    expect(screen.getByText('View Networking Hardware')).toBeInTheDocument();
-    expect(screen.getByText('244cabe0ef7')).toBeInTheDocument();
-    expect(screen.getByText('Network Fields')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
-    // Devices tab opens View Device full-page detail view
-    fireEvent.click(screen.getByRole('tab', { name: /Devices/i }));
-    fireEvent.click(screen.getByText('METER-237176'));
-    expect(screen.getByText('View Device')).toBeInTheDocument();
-    expect(screen.getByText('a0b76522517c176')).toBeInTheDocument();
-    expect(screen.getByText('Module templates')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
-    fireEvent.click(screen.getByRole('tab', { name: /Networking Gateway/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Create Networking Hardware/i }));
-    expect(screen.getByRole('heading', { name: 'Create Networking Hardware' })).toBeInTheDocument();
-    expect(screen.getAllByText('Network Fields').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    // Switch to Templates via Config Devices
+    expect(screen.getByText(/No Networking Gateways added yet/i)).toBeInTheDocument();
+    // Switch to Templates via Config Devices -> create Network Template from scratch
     fireEvent.click(screen.getByRole('button', { name: 'Config Devices' }));
     expect(screen.getByText('Device & Module Templates')).toBeInTheDocument();
-    expect(screen.getByText('Digital Twin of your Hardware')).toBeInTheDocument();
-    expect(screen.getByText('Connect your hardware to sochiot cloud')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Device & Module Templates'));
-    // Network Template opens first inside Templates
-    expect(screen.getByRole('button', { name: /Add Network Node Template/i })).toBeInTheDocument();
-    expect(screen.getByText('CLUSTER_Ver_2.0')).toBeInTheDocument();
-    // Clicking template row opens View Network Template full-page view
-    fireEvent.click(screen.getByText('CLUSTER_Ver_2.0'));
+    expect(screen.getByText(/No Network Templates added yet/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Add Network Node Template/i }));
+    expect(screen.getByText('Field Type')).toBeInTheDocument();
+    expect(screen.getByText('Data Type')).toBeInTheDocument();
+    const nameInputs = screen.getAllByPlaceholderText('Name');
+    fireEvent.change(nameInputs[0], { target: { value: 'NET_TPL_1' } });
+    fireEvent.change(screen.getByPlaceholderText('Display Name'), { target: { value: 'Baud Rate' } });
+    fireEvent.change(nameInputs[1], { target: { value: 'baudrate' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Network Template/i }));
+    expect(screen.getByText('NET_TPL_1')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('NET_TPL_1'));
     expect(screen.getByText('View Network Template')).toBeInTheDocument();
-    expect(screen.getByText('Heartbeat Interval')).toBeInTheDocument();
+    expect(screen.getByText('Baud Rate')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
     fireEvent.click(screen.getByRole('button', { name: /Import Template/i }));
     expect(screen.getByText(/Upload Excel \/ CSV Template File/i)).toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/\{"name": "SUNSTAR_V3"\}/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: /Add Network Node Template/i }));
-    expect(screen.getByText('Field Type')).toBeInTheDocument();
-    expect(screen.getByText('Data Type')).toBeInTheDocument();
+    // Switch back to Entities -> create Networking Hardware & open View Networking Hardware
+    fireEvent.click(screen.getByRole('button', { name: 'Config Devices' }));
+    fireEvent.click(screen.getByText('Digital Twin of your Hardware'));
+    fireEvent.click(screen.getByRole('button', { name: /Create Networking Hardware/i }));
+    expect(screen.getByRole('heading', { name: 'Create Networking Hardware' })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Network Hardware'), { target: { value: 'GW-LIVE-01' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Create$/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Networking Gateway/i }));
+    expect(screen.getByText('GW-LIVE-01')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('GW-LIVE-01'));
+    expect(screen.getByText('View Networking Hardware')).toBeInTheDocument();
+    expect(screen.getByText('Network Fields')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
     cleanup();
 
     render(wrap(<IsmartRuleEnginePage />));
     expect(screen.getByRole('heading', { name: 'Rule Engine' })).toBeInTheDocument();
+    expect(screen.getByText('No Data')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Create Rule & Notification/i }));
     fireEvent.click(screen.getByRole('button', { name: /Configure Push notifications/i }));
     expect(screen.getByText('Notification Settings')).toBeInTheDocument();
@@ -440,7 +449,7 @@ describe('SochIoT UI Components & Schemas', () => {
     expect(screen.getByText('Linked Devices')).toBeInTheDocument();
     expect(screen.getByText('Realtime Events')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Audit Logs/i }));
-    expect(screen.getAllByText('Shashank').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Shashank')).not.toBeInTheDocument();
     expect(screen.getByText('Select Date Range')).toBeInTheDocument();
     cleanup();
   });

@@ -80,19 +80,23 @@ export function LocationTree({
   onSetScope,
 }: LocationTreeProps) {
   const [search, setSearch] = useState('');
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(
-    () =>
-      new Set([
-        'loc-comp-1',
-        'loc-org-1',
-        'loc-zone-ncr',
-        'loc-area-noida',
-        'loc-site-central',
-        'loc-asset-lt',
-      ])
-  );
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [menuNodeId, setMenuNodeId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // Auto-expand upper hierarchy nodes when locations are synced
+  useEffect(() => {
+    if (locations.length === 0) return;
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      for (const l of locations) {
+        if (l.type === 'COMPANY' || l.type === 'ORGANIZATION' || l.type === 'ZONE' || l.type === 'AREA') {
+          next.add(l.id);
+        }
+      }
+      return next;
+    });
+  }, [locations]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -324,7 +328,13 @@ export function LocationTree({
         className="flex-grow-1 pe-1"
         style={{ maxHeight: 540, overflowY: 'auto', minHeight: 380 }}
       >
-        {renderBranch(null, 0)}
+        {locations.length === 0 ? (
+          <div className="text-center text-muted small py-5 px-2">
+            No locations yet. Click <strong>+ Company</strong> above to create your first company.
+          </div>
+        ) : (
+          renderBranch(null, 0)
+        )}
       </div>
     </div>
   );
