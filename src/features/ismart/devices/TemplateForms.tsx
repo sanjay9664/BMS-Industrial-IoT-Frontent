@@ -105,7 +105,7 @@ export function AddNetworkTemplateForm({
               onChange={(e) => updateField(f.id, { fieldName: e.target.value })}
             />
           </div>
-          <div className="col-md-3">
+          <div className="col-md-2">
             <label className="form-label small fw-medium">
               Field Type <span className="text-danger">*</span>
             </label>
@@ -134,7 +134,16 @@ export function AddNetworkTemplateForm({
               ))}
             </select>
           </div>
-          <div className="col-md-1">
+          <div className="col-md-2">
+            <label className="form-label small fw-medium">Supported Values</label>
+            <input
+              className="form-control"
+              placeholder="e.g. 9600|19200"
+              value={f.supportedValues || ''}
+              onChange={(e) => updateField(f.id, { supportedValues: e.target.value })}
+            />
+          </div>
+          <div className="col-md-12 col-lg-1">
             {fields.length > 1 && (
               <button
                 type="button"
@@ -293,7 +302,9 @@ export function AddModuleTemplateForm({
   const [name, setName] = useState('');
   const [moduleType, setModuleType] = useState(moduleTypes[0]?.name || '');
   const [moduleSubType, setModuleSubType] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [fieldTab, setFieldTab] = useState<'SETTING' | 'EVENT'>('SETTING');
+  const resolvedModuleType = moduleType || moduleTypes[0]?.name || 'GENERIC';
   const [settingFields, setSettingFields] = useState<ModuleTemplateField[]>([
     {
       id: makeId('sf'),
@@ -350,14 +361,25 @@ export function AddModuleTemplateForm({
           </label>
           <select
             className="form-select"
-            value={moduleType}
+            value={resolvedModuleType}
             onChange={(e) => setModuleType(e.target.value)}
           >
-            {moduleTypes.map((mt) => (
-              <option key={mt.id} value={mt.name}>
-                {mt.displayName} ({mt.name})
-              </option>
-            ))}
+            {moduleTypes.length > 0 ? (
+              moduleTypes.map((mt) => (
+                <option key={mt.id} value={mt.name}>
+                  {mt.displayName} ({mt.name})
+                </option>
+              ))
+            ) : (
+              <>
+                <option value="GENERIC">Generic (GENERIC)</option>
+                <option value="ELECTRICAL">Electrical (ELECTRICAL)</option>
+                <option value="HVAC">HVAC (HVAC)</option>
+                <option value="WATER_SUPPLY">Water Supply (WATER_SUPPLY)</option>
+                <option value="FIRE_SAFETY">Fire Safety (FIRE_SAFETY)</option>
+                <option value="DG_POWER">DG Power (DG_POWER)</option>
+              </>
+            )}
           </select>
         </div>
         <div className="col-md-4">
@@ -498,20 +520,33 @@ export function AddModuleTemplateForm({
         <span>Add New Field</span>
       </button>
 
+      {formError && (
+        <div className="alert alert-danger py-2 px-3 small mb-3" role="alert">
+          {formError}
+        </div>
+      )}
+
       <div className="d-flex gap-2">
         <button
           type="button"
           className="btn btn-sochiot-primary px-4"
-          disabled={!name.trim() || !moduleSubType.trim()}
-          onClick={() =>
+          onClick={() => {
+            const missing: string[] = [];
+            if (!name.trim()) missing.push('Name');
+            if (!moduleSubType.trim()) missing.push('Module SubType');
+            if (missing.length > 0) {
+              setFormError(`Please fill required field(s): ${missing.join(', ')}`);
+              return;
+            }
+            setFormError(null);
             onSave({
               name: name.trim(),
-              moduleType,
+              moduleType: resolvedModuleType,
               moduleSubType: moduleSubType.trim(),
               settingFields: settingFields.filter((f) => f.fieldName.trim() || f.displayName.trim()),
               eventFields: eventFields.filter((f) => f.fieldName.trim() || f.displayName.trim()),
-            })
-          }
+            });
+          }}
         >
           Add
         </button>

@@ -1,14 +1,17 @@
-import { ApiError, getApiBaseUrl } from '@/lib/api';
+import { getApiBaseUrl } from '@/lib/api';
 import { strictRequest } from '@/lib/liveBackendAdapter';
 import type {
   DeviceEntity,
+  DeviceEntityModuleRow,
   DeviceTemplateItem,
+  GatewayClaimItem,
   IsmartLocationNode,
   IsmartRule,
   ModuleGroupEntity,
   ModuleTemplateField,
   ModuleTemplateItem,
   ModuleTypeItem,
+  NetworkTemplateField,
   NetworkTemplateItem,
   NetworkingGatewayEntity,
   TemplateDataType,
@@ -62,19 +65,6 @@ function toProfileFieldDataType(dt: TemplateDataType): 'FLOAT' | 'INTEGER' | 'BO
       return 'FLOAT';
     default:
       return 'STRING';
-  }
-}
-
-function toTagValueType(dt?: string): 'decimal' | 'integer' | 'boolean' | 'string' {
-  switch ((dt || '').toLowerCase()) {
-    case 'boolean':
-      return 'boolean';
-    case 'integer':
-      return 'integer';
-    case 'decimal':
-      return 'decimal';
-    default:
-      return 'string';
   }
 }
 
@@ -155,6 +145,7 @@ export interface SyncedDevicesModulesData {
   moduleTemplates: ModuleTemplateItem[];
   deviceTemplates: DeviceTemplateItem[];
   networkingGateways: NetworkingGatewayEntity[];
+  gatewayClaims: GatewayClaimItem[];
   moduleGroups: ModuleGroupEntity[];
   deviceEntities: DeviceEntity[];
 }
@@ -170,7 +161,6 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
     cfgDevTplRes,
     bmsDevTplRaw,
     profilesRaw,
-    enumsRaw,
     bmsDevicesRaw,
   ] = await Promise.all([
     fetchLocationsFromBackend().catch(() => [] as IsmartLocationNode[]),
@@ -189,10 +179,6 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
     ).catch(() => ({ items: [] })),
     apiJsonRequest<Array<Record<string, any>>>(bmsBase, '/device-templates').catch(() => []),
     apiJsonRequest<Array<Record<string, any>>>(bmsBase, '/profiles').catch(() => []),
-    apiJsonRequest<Record<string, Array<{ name: string; displayName: string }>>>(
-      bmsBase,
-      '/profiles/enums'
-    ).catch(() => ({} as Record<string, Array<{ name: string; displayName: string }>>)),
     apiJsonRequest<Array<Record<string, any>>>(bmsBase, '/devices').catch(() => []),
   ]);
 
@@ -221,25 +207,113 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
         ).catch(() => ({ items: [] })),
       ]);
 
-      return { sId, siteLocPath, gwRes, claimsRes, mgRes };
+      const gws = Array.isArray(gwRes?.items) ? gwRes.items : [];
+      const gwDevicesEntries = await Promise.all(
+        gws.map(async (g) => {
+          const devRes = await apiJsonRequest<{ items?: Array<Record<string, any>> }>(
+            CONFIG_API_BASE,
+            `/sites/${sId}/gateways/${g.id || g.gatewayUuid}/devices`
+          ).catch(() => ({ items: [] }));
+          return {
+            gatewayId: String(g.id || g.gatewayUuid),
+            draftVersion: Number(g.draftVersion ?? 1),
+            items: Array.isArray(devRes?.items) ? devRes.items : [],
+          };
+        })
+      );
+
+      return { sId, siteLocPath, gwRes, claimsRes, mgRes, gwDevicesEntries };
     })
   );
 
-  // 1. Network Templates <- Config Engine Hardware Models
-  const hwItems = Array.isArray(hwRes?.items) ? hwRes.items : [];
-  const networkTemplates: NetworkTemplateItem[] = hwItems
-    .filter((h) => !h.retiredAt)
-    .map((h) => ({
+  // 1. Network Templates <- Config Engine Hardware Models + Revisions
+  const hwItems = (Array.isArray(hwRes?.items) ? hwRes.items : []).filter((h) => !h.retiredAt);
+  const hwRevEntries = await Promise.all(
+    hwItems.map(async (h) => {
+      const revRes = await apiJsonRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        `/catalog/hardware-models/${h.id || h.key}/revisions`
+      ).catch(() => ({ items: [] }));
+      return Array.isArray(revRes?.items) ? revRes.items : [];
+    })
+  );
+
+  const networkTemplates: NetworkTemplateItem[] = hwItems.map((h, idx) => {
+    const directFields = Array.isArray(h.fields) ? (h.fields as NetworkTemplateField[]) : [];
+    let derivedFields: NetworkTemplateField[] = directFields;
+
+    if (derivedFields.length === 0) {
+      const revs = hwRevEntries[idx] || [];
+      const latestRev = revs[0];
+      const def = (latestRev?.definition || {}) as Record<string, any>;
+      const built: NetworkTemplateField[] = [];
+      if (def.boardCode) {
+        built.push({
+          id: `${h.id}-board`,
+          fieldName: 'board_code',
+          displayName: 'Board Code',
+          fieldType: 'Read',
+          dataType: 'Text Short',
+          supportedValues: String(def.boardCode),
+        });
+      }
+      if (def.mcu) {
+        built.push({
+          id: `${h.id}-mcu`,
+          fieldName: 'mcu',
+          displayName: 'MCU',
+          fieldType: 'Read',
+          dataType: 'Text Short',
+          supportedValues: String(def.mcu),
+        });
+      }
+      if (def.pcbRevision) {
+        built.push({
+          id: `${h.id}-pcb`,
+          fieldName: 'pcb_revision',
+          displayName: 'PCB Revision',
+          fieldType: 'Read',
+          dataType: 'Text Short',
+          supportedValues: String(def.pcbRevision),
+        });
+      }
+      if (Array.isArray(def.ports)) {
+        for (const p of def.ports) {
+          built.push({
+            id: `${h.id}-port-${p.portKey}`,
+            fieldName: String(p.portKey || 'port'),
+            displayName: `${String(p.uart || 'UART')} (${String(p.kind || 'rs485')})`,
+            fieldType: 'Write',
+            dataType: 'Integer',
+            supportedValues: Array.isArray(p.allowedBaudRates) ? p.allowedBaudRates.join('|') : '',
+          });
+        }
+      }
+      if (Array.isArray(def.requiredCapabilities) && def.requiredCapabilities.length > 0) {
+        built.push({
+          id: `${h.id}-caps`,
+          fieldName: 'capabilities',
+          displayName: 'Required Capabilities',
+          fieldType: 'Read',
+          dataType: 'Text Long',
+          supportedValues: def.requiredCapabilities.join('|'),
+        });
+      }
+      derivedFields = built;
+    }
+
+    return {
       id: String(h.id || h.key),
       name: String(h.name || h.key),
-      nodeType: 'Cluster',
+      nodeType: String(h.nodeType || 'Cluster'),
       lastUpdated: h.updatedAt ? new Date(String(h.updatedAt)).toLocaleString() : new Date().toLocaleString(),
-      fields: Array.isArray(h.fields) ? h.fields : [],
-    }));
+      fields: derivedFields,
+    };
+  });
 
-  // 2. Module Types <- Config Engine Tags + BMS Profile Functional Systems
+  // 2. Module Types <- Config Engine Tags ONLY (no built-in BMS system enums)
   const tagItems = Array.isArray(tagsRes?.items) ? tagsRes.items : [];
-  const tagModuleTypes: ModuleTypeItem[] = tagItems
+  const moduleTypes: ModuleTypeItem[] = tagItems
     .filter((t) => !t.retiredAt)
     .map((t, idx) => ({
       id: String(t.id || t.key),
@@ -248,19 +322,6 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
       identifier: String(idx + 1),
       description: String(t.description || `Catalog tag (${t.key})`),
     }));
-
-  const enumSystems = Array.isArray(enumsRaw?.functionalSystems) ? enumsRaw.functionalSystems : [];
-  const systemModuleTypes: ModuleTypeItem[] = enumSystems
-    .filter((sys) => !tagModuleTypes.some((t) => t.name === sys.name))
-    .map((sys, idx) => ({
-      id: `sys-${sys.name}`,
-      displayName: sys.displayName,
-      name: sys.name,
-      identifier: String(tagModuleTypes.length + idx + 1),
-      description: `BMS Functional System (${sys.displayName})`,
-    }));
-
-  const moduleTypes: ModuleTypeItem[] = [...tagModuleTypes, ...systemModuleTypes];
 
   // 3. Module Templates <- BMS Device Profiles (/api/v1/profiles)
   const profiles = Array.isArray(profilesRaw) ? profilesRaw : [];
@@ -325,19 +386,46 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
 
   // 5. Networking Gateways <- Config Engine Site Gateways + Pending Claims
   const networkingGateways: NetworkingGatewayEntity[] = [];
+  const gatewayClaims: GatewayClaimItem[] = [];
   const moduleGroups: ModuleGroupEntity[] = [];
+  const configDeviceByKey = new Map<
+    string,
+    { configGatewayId: string; configDeviceId: string; configDraftVersion: number }
+  >();
 
   for (const sc of siteScopedLists) {
     const gws = Array.isArray(sc.gwRes?.items) ? sc.gwRes.items : [];
+    for (const entry of sc.gwDevicesEntries || []) {
+      for (const cd of entry.items) {
+        const ref = {
+          configGatewayId: entry.gatewayId,
+          configDeviceId: String(cd.id),
+          configDraftVersion: entry.draftVersion,
+        };
+        if (cd.deviceKey) configDeviceByKey.set(String(cd.deviceKey).toLowerCase(), ref);
+        if (cd.serialNumber) configDeviceByKey.set(String(cd.serialNumber).toLowerCase(), ref);
+        if (cd.name) configDeviceByKey.set(String(cd.name).toLowerCase(), ref);
+        if (cd.bmsDeviceId) configDeviceByKey.set(String(cd.bmsDeviceId), ref);
+      }
+    }
+
     for (const g of gws) {
+      const gwStatus = String(g.status || g.connectivityState || 'PROVISIONING').toUpperCase();
+      const isSuspended = gwStatus === 'SUSPENDED';
+      const isOnline =
+        !isSuspended &&
+        (gwStatus === 'ONLINE' || String(g.connectivityState || '').toUpperCase() === 'ONLINE');
+
       networkingGateways.push({
         id: String(g.id || g.gatewayUuid),
         siteId: sc.sId,
         name: String(g.name || g.hardwareId || g.id),
         hardwareId: String(g.hardwareId || g.id),
-        hardwareMode: String(g.connectivityState || g.status || '').toUpperCase() === 'ONLINE' ? 'Online' : 'Offline',
+        hardwareMode: isOnline ? 'Online' : 'Offline',
         locationPath: sc.siteLocPath,
-        hardwareType: String(g.hardwareType || 'Cluster'),
+        hardwareType: isSuspended
+          ? 'Cluster (Suspended)'
+          : String(g.hardwareType || 'Cluster'),
         connectionType: 'Have Device Nodes',
         templateName: String(g.hardwareRevisionId || g.modelCode || '--'),
         numberOfNodes: Number(g.deviceCount ?? 0),
@@ -345,16 +433,33 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
         mobilityType: 'Static',
         networkFields: [],
         lastUpdated: g.updatedAt ? new Date(String(g.updatedAt)).toLocaleString() : new Date().toLocaleString(),
+        isPendingClaim: false,
+        gatewayStatus: gwStatus,
+        draftVersion: typeof g.draftVersion === 'number' ? g.draftVersion : Number(g.draftVersion ?? 1),
+        hardwareRevisionId: g.hardwareRevisionId ? String(g.hardwareRevisionId) : undefined,
       });
     }
 
     const claims = Array.isArray(sc.claimsRes?.items) ? sc.claimsRes.items : [];
     for (const cl of claims) {
-      if (String(cl.status || '').toLowerCase() !== 'pending') continue;
+      const claimStatus = String(cl.status || 'PENDING').toUpperCase();
+      gatewayClaims.push({
+        id: String(cl.id),
+        siteId: sc.sId,
+        locationPath: sc.siteLocPath,
+        hardwareId: String(cl.hardwareIdentity || cl.hardwareId || cl.id),
+        hardwareSerial: cl.hardwareSerial ? String(cl.hardwareSerial) : undefined,
+        claimStatus,
+        expiresAt: cl.expiresAt ? String(cl.expiresAt) : undefined,
+        createdAt: cl.createdAt ? String(cl.createdAt) : undefined,
+        hardwareRevisionId: cl.hardwareRevisionId ? String(cl.hardwareRevisionId) : undefined,
+      });
+
+      if (claimStatus !== 'PENDING') continue;
       networkingGateways.push({
         id: String(cl.id),
         siteId: sc.sId,
-        name: String(cl.name || cl.hardwareIdentity),
+        name: String(cl.name || cl.hardwareIdentity || cl.id),
         hardwareId: String(cl.hardwareIdentity || cl.id),
         hardwareMode: 'Offline',
         locationPath: sc.siteLocPath,
@@ -366,6 +471,11 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
         mobilityType: 'Static',
         networkFields: [],
         lastUpdated: cl.createdAt ? new Date(String(cl.createdAt)).toLocaleString() : new Date().toLocaleString(),
+        isPendingClaim: true,
+        claimId: String(cl.id),
+        claimStatus,
+        claimExpiresAt: cl.expiresAt ? String(cl.expiresAt) : undefined,
+        gatewayStatus: 'PENDING_CLAIM',
       });
     }
 
@@ -384,28 +494,51 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
 
   // 6. Device Entities <- BMS Devices (/api/v1/devices)
   const bmsDevices = Array.isArray(bmsDevicesRaw) ? bmsDevicesRaw : [];
-  const deviceEntities: DeviceEntity[] = bmsDevices.map((d) => ({
-    id: String(d.id),
-    siteId: d.siteId ? Number(d.siteId) : 1,
-    name: String(d.name || `Device ${d.id}`),
-    hardwareId: String(d.serialNumber || d.bmsDeviceId || d.id),
-    hardwareMode: d.isActive === false ? 'Offline' : 'Online',
-    locationPath: String(d.building?.name || d.area?.name || d.asset?.name || `Site ${d.siteId || 1}`),
-    parentNode: String(d.energyGroup?.name || `Site ${d.siteId || 1}`),
-    connectionType: 'Through Network Hardware',
-    templateName: String(d.profile?.name || d.templateName || d.category || '--'),
-    icon: 'Device',
-    mobilityType: 'Static',
-    modules: Array.isArray(d.settings)
-      ? d.settings.map((s: Record<string, any>, idx: number) => ({
-          moduleName: String(s.displayName || s.fieldName || `Setting ${idx + 1}`),
-          moduleNumber: String(idx + 1),
-          moduleType: String(d.profile?.functionalSystem || 'general'),
-          moduleSubType: String(s.dataType || d.category || 'GENERAL'),
-        }))
-      : [],
-    lastUpdated: d.updatedAt ? new Date(String(d.updatedAt)).toLocaleString() : new Date().toLocaleString(),
-  }));
+  const deviceEntities: DeviceEntity[] = bmsDevices.map((d) => {
+    const serialKey = String(d.serialNumber || d.bmsDeviceId || d.id || '').toLowerCase();
+    const nameKey = String(d.name || '').toLowerCase();
+    const cfgMatch =
+      configDeviceByKey.get(String(d.id)) ||
+      configDeviceByKey.get(serialKey) ||
+      configDeviceByKey.get(nameKey);
+
+    return {
+      id: String(d.id),
+      siteId: d.siteId ? Number(d.siteId) : 1,
+      name: String(d.name || `Device ${d.id}`),
+      hardwareId: String(d.serialNumber || d.bmsDeviceId || d.id),
+      hardwareMode: d.isActive === false ? 'Offline' : 'Online',
+      locationPath: String(d.building?.name || d.area?.name || d.asset?.name || `Site ${d.siteId || 1}`),
+      parentNode: String(d.energyGroup?.name || `Site ${d.siteId || 1}`),
+      connectionType: 'Through Network Hardware',
+      templateName: String(d.profile?.name || d.templateName || d.category || '--'),
+      icon: 'Device',
+      mobilityType: 'Static',
+      modules: Array.isArray(d.settings)
+        ? d.settings.map((s: Record<string, any>, idx: number) => ({
+            moduleName: String(s.displayName || s.moduleName || s.sochiotFieldName || s.fieldName || `Setting ${idx + 1}`),
+            moduleNumber: String(s.moduleId ?? idx + 1),
+            moduleType: String(d.profile?.functionalSystem || 'general'),
+            moduleSubType: String(s.dataType || d.category || 'FLOAT'),
+            settingId: s.id ? Number(s.id) : undefined,
+            moduleId: s.moduleId ? Number(s.moduleId) : idx + 1,
+            sochiotFieldName: s.sochiotFieldName
+              ? String(s.sochiotFieldName)
+              : s.fieldName
+                ? String(s.fieldName)
+                : undefined,
+            displayName: s.displayName ? String(s.displayName) : undefined,
+            dataType: s.dataType ? String(s.dataType) : 'FLOAT',
+            unit: s.unit ? String(s.unit) : undefined,
+            moduleKey: s.moduleName ? String(s.moduleName) : undefined,
+          }))
+        : [],
+      lastUpdated: d.updatedAt ? new Date(String(d.updatedAt)).toLocaleString() : new Date().toLocaleString(),
+      configGatewayId: cfgMatch?.configGatewayId,
+      configDeviceId: cfgMatch?.configDeviceId,
+      configDraftVersion: cfgMatch?.configDraftVersion,
+    };
+  });
 
   return {
     locations,
@@ -414,13 +547,18 @@ export async function fetchDevicesAndModulesFromBackend(): Promise<SyncedDevices
     moduleTemplates,
     deviceTemplates,
     networkingGateways,
+    gatewayClaims,
     moduleGroups,
     deviceEntities,
   };
 }
 
-export async function createNetworkTemplateInBackend(payload: { name: string }) {
-  return apiJsonRequest(CONFIG_API_BASE, '/catalog/hardware-models', {
+export async function createNetworkTemplateInBackend(payload: {
+  name: string;
+  nodeType?: string;
+  fields?: NetworkTemplateField[];
+}): Promise<Record<string, any>> {
+  return apiJsonRequest<Record<string, any>>(CONFIG_API_BASE, '/catalog/hardware-models', {
     method: 'POST',
     body: JSON.stringify({
       key: slugifyCatalogKey(payload.name, 'hw'),
@@ -436,26 +574,22 @@ export async function retireNetworkTemplateInBackend(id: string) {
   });
 }
 
-export async function createModuleTypeInBackend(payload: { displayName: string; name: string }) {
-  return apiJsonRequest(CONFIG_API_BASE, '/catalog/tags', {
+export async function createModuleTypeInBackend(payload: {
+  displayName: string;
+  name: string;
+  identifier?: string;
+  description?: string;
+}): Promise<Record<string, any>> {
+  return apiJsonRequest<Record<string, any>>(CONFIG_API_BASE, '/catalog/tags', {
     method: 'POST',
     body: JSON.stringify({
       key: slugifyCatalogKey(payload.name || payload.displayName, 'tag'),
       name: payload.displayName.trim() || payload.name.trim(),
-      initialRevision: {
-        valueType: toTagValueType('decimal'),
-        unit: '',
-        accessDirection: 'read_write',
-        aggregationSemantics: 'gauge',
-      },
     }),
   });
 }
 
 export async function retireModuleTypeInBackend(id: string) {
-  if (id.startsWith('sys-')) {
-    throw new ApiError(400, 'SYSTEM_ENUM', 'Built-in BMS functional systems cannot be retired.');
-  }
   return apiJsonRequest(CONFIG_API_BASE, `/catalog/tags/${id}/retire`, {
     method: 'POST',
     body: JSON.stringify({ reason: 'Retired from UI' }),
@@ -570,10 +704,30 @@ export async function deleteModuleGroupInBackend(mg: ModuleGroupEntity, location
 }
 
 export async function createDeviceEntityInBackend(
-  payload: { name: string; locationPath: string; templateName: string; hardwareId?: string },
+  payload: {
+    name: string;
+    locationPath: string;
+    templateName: string;
+    hardwareId?: string;
+    modules?: DeviceEntityModuleRow[];
+  },
   locations: IsmartLocationNode[]
 ) {
   const siteId = resolveSiteIdFromLocationPath(payload.locationPath, locations);
+  const templateSettings = (payload.modules || []).map((m, idx) => {
+    const rawType = String(m.dataType || m.moduleSubType || 'FLOAT').toUpperCase();
+    const dataType = VALID_BMS_SETTING_DATA_TYPES.has(rawType) ? rawType : 'FLOAT';
+    return {
+      moduleId: Math.max(1, Math.trunc(Number(m.moduleId ?? m.moduleNumber) || idx + 1)),
+      sochiotFieldName:
+        m.sochiotFieldName?.trim() || slugifyCatalogKey(m.moduleName, `field_${idx + 1}`),
+      displayName: m.displayName?.trim() || m.moduleName?.trim() || `Setting ${idx + 1}`,
+      moduleName: m.moduleName?.trim() || `Module ${idx + 1}`,
+      dataType,
+      ...(m.unit?.trim() ? { unit: m.unit.trim() } : {}),
+    };
+  });
+
   return apiJsonRequest(getApiBaseUrl(), `/sites/${siteId}/devices/from-template`, {
     method: 'POST',
     body: JSON.stringify({
@@ -582,6 +736,7 @@ export async function createDeviceEntityInBackend(
       category: 'ENERGY_METER',
       templateName: payload.templateName || undefined,
       serialNumber: payload.hardwareId || undefined,
+      template_settings: templateSettings,
       isActive: true,
     }),
   });
@@ -861,4 +1016,321 @@ export async function generateSiteReportInBackend(siteId: number, title: string)
       periodEnd: now.toISOString(),
     }),
   });
+}
+
+/* ============================================================================
+ * 5. Gateway Edit, Suspend, Claim Approval/Rejection & Device Module Edit
+ * ============================================================================ */
+
+export interface HardwareRevisionOption {
+  id: string;
+  modelId: string;
+  modelName: string;
+  revisionCode: string;
+  revisionName: string;
+}
+
+export async function fetchHardwareRevisionsForClaims(): Promise<HardwareRevisionOption[]> {
+  const modelsRes = await apiJsonRequest<{ items?: Array<Record<string, any>> }>(
+    CONFIG_API_BASE,
+    '/catalog/hardware-models?includeRetired=false'
+  ).catch(() => ({ items: [] }));
+
+  const models = (Array.isArray(modelsRes?.items) ? modelsRes.items : []).filter((m) => !m.retiredAt);
+  const revGroups = await Promise.all(
+    models.map(async (m) => {
+      const revRes = await apiJsonRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        `/catalog/hardware-models/${m.id}/revisions`
+      ).catch(() => ({ items: [] }));
+      const revs = Array.isArray(revRes?.items) ? revRes.items : [];
+      return revs
+        .filter((r) => !r.retiredAt)
+        .map((r) => ({
+          id: String(r.id),
+          modelId: String(m.id),
+          modelName: String(m.name || m.key || 'Hardware Model'),
+          revisionCode: String(r.revisionCode || r.code || r.version || 'Rev 1'),
+          revisionName: String(r.name || r.revisionCode || r.id),
+        }));
+    })
+  );
+
+  return revGroups.flat();
+}
+
+export async function fetchGatewayDetailAndSettingsFromBackend(siteId: number, gatewayId: string) {
+  const [gateway, settings] = await Promise.all([
+    apiJsonRequest<Record<string, any>>(CONFIG_API_BASE, `/sites/${siteId}/gateways/${gatewayId}`),
+    apiJsonRequest<Record<string, any>>(
+      CONFIG_API_BASE,
+      `/sites/${siteId}/gateways/${gatewayId}/settings`
+    ).catch(() => null),
+  ]);
+  return { gateway, settings };
+}
+
+export async function updateGatewayAndSettingsInBackend(
+  siteId: number,
+  gatewayId: string,
+  payload: {
+    name: string;
+    hardwareRevisionId?: string;
+    telemetryIntervalSec: number;
+    recoveryWindowSec: number;
+    wifiSsid?: string;
+    ntpServer?: string;
+    draftVersion?: number;
+  }
+) {
+  const freshGw = await apiJsonRequest<Record<string, any>>(
+    CONFIG_API_BASE,
+    `/sites/${siteId}/gateways/${gatewayId}`
+  ).catch(() => null);
+
+  const draftVersion = Number(freshGw?.draftVersion ?? payload.draftVersion ?? 1);
+
+  const patchBody: Record<string, any> = {
+    name: payload.name.trim(),
+  };
+  if (payload.hardwareRevisionId?.trim()) {
+    patchBody.hardwareRevisionId = payload.hardwareRevisionId.trim();
+  }
+
+  const updatedGateway = await apiJsonRequest<Record<string, any>>(
+    CONFIG_API_BASE,
+    `/sites/${siteId}/gateways/${gatewayId}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'If-Match': `"draft-${draftVersion}"`,
+      },
+      body: JSON.stringify(patchBody),
+    }
+  );
+
+  const settingsBody: Record<string, any> = {
+    telemetryIntervalSec: Math.trunc(payload.telemetryIntervalSec),
+    recoveryWindowSec: Math.trunc(payload.recoveryWindowSec),
+  };
+  const netProfile: Record<string, string> = {};
+  if (payload.ntpServer?.trim()) netProfile.ntpServer = payload.ntpServer.trim();
+  if (payload.wifiSsid?.trim()) netProfile.wifiSsid = payload.wifiSsid.trim();
+  if (Object.keys(netProfile).length > 0) {
+    settingsBody.networkProfile = netProfile;
+  }
+
+  const updatedSettings = await apiJsonRequest<Record<string, any>>(
+    CONFIG_API_BASE,
+    `/sites/${siteId}/gateways/${gatewayId}/settings`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(settingsBody),
+    }
+  );
+
+  return { gateway: updatedGateway, settings: updatedSettings };
+}
+
+export async function suspendGatewayInBackend(siteId: number, gatewayId: string, reason: string) {
+  return apiJsonRequest<Record<string, any>>(
+    CONFIG_API_BASE,
+    `/sites/${siteId}/gateways/${gatewayId}/suspend`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        reason: reason.trim(),
+      }),
+    }
+  );
+}
+
+export async function approveGatewayClaimInBackend(
+  siteId: number,
+  claimId: string,
+  hardwareRevisionId: string
+) {
+  return apiJsonRequest<Record<string, any>>(
+    CONFIG_API_BASE,
+    `/sites/${siteId}/gateway-claims/${claimId}/approve`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        hardwareRevisionId: hardwareRevisionId.trim(),
+      }),
+    }
+  );
+}
+
+export async function rejectGatewayClaimInBackend(siteId: number, claimId: string, reason: string) {
+  return apiJsonRequest<Record<string, any>>(
+    CONFIG_API_BASE,
+    `/sites/${siteId}/gateway-claims/${claimId}/reject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        reason: reason.trim(),
+      }),
+    }
+  );
+}
+
+const VALID_BMS_SETTING_DATA_TYPES = new Set(['FLOAT', 'INTEGER', 'BOOLEAN', 'STRING', 'ENUM']);
+
+function toBmsSettingDto(s: Record<string, any>): Record<string, any> {
+  const rawType = String(s.dataType || 'FLOAT').toUpperCase();
+  const dto: Record<string, any> = {
+    moduleId: Math.max(1, Math.trunc(Number(s.moduleId ?? 1))),
+    sochiotFieldName: String(s.sochiotFieldName || s.fieldName || s.displayName || 'field'),
+    displayName: String(s.displayName || s.sochiotFieldName || 'Setting'),
+    dataType: VALID_BMS_SETTING_DATA_TYPES.has(rawType) ? rawType : 'FLOAT',
+  };
+  if (s.id !== undefined && s.id !== null) dto.id = Number(s.id);
+  if (s.fieldId !== undefined && s.fieldId !== null) dto.fieldId = Number(s.fieldId);
+  if (s.sochiotFieldId !== undefined && s.sochiotFieldId !== null) {
+    dto.sochiotFieldId = Number(s.sochiotFieldId);
+  }
+  if (s.graphId !== undefined && s.graphId !== null) dto.graphId = Number(s.graphId);
+  if (s.eventId !== undefined && s.eventId !== null) dto.eventId = Number(s.eventId);
+  if (s.eventKey) dto.eventKey = String(s.eventKey);
+  if (s.moduleName) dto.moduleName = String(s.moduleName);
+  if (s.deviceName) dto.deviceName = String(s.deviceName);
+  if (s.unit) dto.unit = String(s.unit);
+  if (Array.isArray(s.enumValues)) dto.enumValues = s.enumValues;
+  if (s.defaultThresholds && typeof s.defaultThresholds === 'object') {
+    dto.defaultThresholds = s.defaultThresholds;
+  }
+  return dto;
+}
+
+export async function updateDeviceModuleInBackend(
+  dev: DeviceEntity,
+  editedIndex: number,
+  updatedModule: DeviceEntityModuleRow,
+  allModules: DeviceEntityModuleRow[],
+  locations: IsmartLocationNode[]
+) {
+  const bmsBase = getApiBaseUrl();
+  const siteId = dev.siteId || resolveSiteIdFromLocationPath(dev.locationPath, locations);
+
+  const existingRaw = await apiJsonRequest<Array<Record<string, any>>>(
+    bmsBase,
+    `/sites/${siteId}/devices/${dev.id}/settings`
+  ).catch(async () => {
+    const devDetail = await apiJsonRequest<Record<string, any>>(
+      bmsBase,
+      `/sites/${siteId}/devices/${dev.id}`
+    ).catch(() => null);
+    return Array.isArray(devDetail?.settings) ? devDetail.settings : [];
+  });
+
+  const existingSettings = Array.isArray(existingRaw) ? existingRaw : [];
+  const nextDataTypeRaw = String(updatedModule.dataType || updatedModule.moduleSubType || 'FLOAT').toUpperCase();
+  const nextDataType = VALID_BMS_SETTING_DATA_TYPES.has(nextDataTypeRaw) ? nextDataTypeRaw : 'FLOAT';
+  const parsedModuleId = Math.max(
+    1,
+    Math.trunc(Number(updatedModule.moduleId ?? updatedModule.moduleNumber) || 1)
+  );
+
+  let updatedBmsResult: unknown = null;
+
+  if (existingSettings.length > 0) {
+    let matched = false;
+    const rebuiltSettings = existingSettings.map((s, idx) => {
+      const dto = toBmsSettingDto(s);
+      const isTarget =
+        (updatedModule.settingId && Number(s.id) === Number(updatedModule.settingId)) ||
+        (!updatedModule.settingId && idx === editedIndex);
+      if (isTarget) {
+        matched = true;
+        dto.moduleId = parsedModuleId;
+        dto.displayName = updatedModule.moduleName.trim();
+        dto.moduleName = updatedModule.moduleName.trim();
+        dto.dataType = nextDataType;
+        if (updatedModule.sochiotFieldName?.trim()) {
+          dto.sochiotFieldName = updatedModule.sochiotFieldName.trim();
+        }
+        if (updatedModule.unit !== undefined) {
+          if (updatedModule.unit.trim()) dto.unit = updatedModule.unit.trim();
+          else delete dto.unit;
+        }
+      }
+      return dto;
+    });
+
+    if (!matched && rebuiltSettings[editedIndex]) {
+      const targetDto = rebuiltSettings[editedIndex];
+      targetDto.moduleId = parsedModuleId;
+      targetDto.displayName = updatedModule.moduleName.trim();
+      targetDto.moduleName = updatedModule.moduleName.trim();
+      targetDto.dataType = nextDataType;
+      if (updatedModule.sochiotFieldName?.trim()) {
+        targetDto.sochiotFieldName = updatedModule.sochiotFieldName.trim();
+      }
+      if (updatedModule.unit !== undefined) {
+        if (updatedModule.unit.trim()) targetDto.unit = updatedModule.unit.trim();
+        else delete targetDto.unit;
+      }
+    }
+
+    updatedBmsResult = await apiJsonRequest(bmsBase, `/sites/${siteId}/devices/${dev.id}/settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ settings: rebuiltSettings }),
+    });
+  } else {
+    const fallbackSettings = allModules.map((mod, idx) => {
+      const target = idx === editedIndex ? updatedModule : mod;
+      const dtUpper = String(target.dataType || target.moduleSubType || 'FLOAT').toUpperCase();
+      return {
+        moduleId: Math.max(1, Math.trunc(Number(target.moduleId ?? target.moduleNumber) || idx + 1)),
+        sochiotFieldName:
+          target.sochiotFieldName?.trim() || slugifyCatalogKey(target.moduleName, `field_${idx + 1}`),
+        displayName: target.moduleName.trim(),
+        moduleName: target.moduleName.trim(),
+        dataType: VALID_BMS_SETTING_DATA_TYPES.has(dtUpper) ? dtUpper : 'FLOAT',
+        ...(target.unit?.trim() ? { unit: target.unit.trim() } : {}),
+      };
+    });
+
+    updatedBmsResult = await apiJsonRequest(bmsBase, `/sites/${siteId}/devices/${dev.id}/settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ settings: fallbackSettings }),
+    });
+  }
+
+  let updatedConfigResult: unknown = null;
+  if (dev.configGatewayId && dev.configDeviceId && allModules.length > 0) {
+    const freshGw = await apiJsonRequest<Record<string, any>>(
+      CONFIG_API_BASE,
+      `/sites/${siteId}/gateways/${dev.configGatewayId}`
+    ).catch(() => null);
+    const draftVersion = Number(freshGw?.draftVersion ?? dev.configDraftVersion ?? 1);
+
+    const configModules = allModules.slice(0, 32).map((m, idx) => {
+      const target = idx === editedIndex ? updatedModule : m;
+      const key = slugifyCatalogKey(target.moduleKey || target.moduleName, `mod_${idx + 1}`);
+      const modId = Math.trunc(Number(target.moduleId ?? target.moduleNumber));
+      return {
+        moduleKey: key,
+        ...(Number.isFinite(modId) && modId >= 1 ? { moduleId: modId } : {}),
+        ...(target.moduleSubType?.trim()
+          ? { moduleSubType: target.moduleSubType.trim().slice(0, 64) }
+          : {}),
+      };
+    });
+
+    updatedConfigResult = await apiJsonRequest(
+      CONFIG_API_BASE,
+      `/sites/${siteId}/gateways/${dev.configGatewayId}/devices/${dev.configDeviceId}/modules`,
+      {
+        method: 'PUT',
+        headers: {
+          'If-Match': `"draft-${draftVersion}"`,
+        },
+        body: JSON.stringify({ modules: configModules }),
+      }
+    );
+  }
+
+  return { bms: updatedBmsResult, config: updatedConfigResult };
 }
