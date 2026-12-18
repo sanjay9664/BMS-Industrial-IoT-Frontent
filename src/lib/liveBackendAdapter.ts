@@ -216,6 +216,66 @@ function normalizeTemplate(item: Record<string, any>): DeviceTemplateRecord {
   };
 }
 
+function hydrateClusterSettings(
+  cluster: ClusterRecord,
+  settings?: Record<string, any> | null
+): ClusterRecord {
+  if (!settings) return cluster;
+  const cf = (settings.customFields || {}) as Record<string, any>;
+  const net = (settings.networkProfile || {}) as Record<string, any>;
+
+  let enabledProtocols = cluster.enabledProtocols;
+  if (typeof cf.enabledProtocols === 'string') {
+    try {
+      const parsed = JSON.parse(cf.enabledProtocols);
+      if (Array.isArray(parsed)) enabledProtocols = parsed.map(String);
+    } catch {
+      // Keep default enabledProtocols
+    }
+  }
+
+  let customTopicsJson = cluster.customTopicsJson;
+  if (typeof cf.customTopicsJson === 'string') {
+    try {
+      const parsed = JSON.parse(cf.customTopicsJson);
+      if (parsed && typeof parsed === 'object') customTopicsJson = parsed;
+    } catch {
+      // Ignore invalid JSON
+    }
+  }
+
+  return {
+    ...cluster,
+    networkMode: typeof cf.networkMode === 'string' ? cf.networkMode : cluster.networkMode,
+    wifiSsid: typeof net.wifiSsid === 'string' ? net.wifiSsid : cluster.wifiSsid,
+    cellularApn: typeof cf.cellularApn === 'string' ? cf.cellularApn : cluster.cellularApn,
+    ethernetStaticIp:
+      typeof cf.ethernetStaticIp === 'string' ? cf.ethernetStaticIp : cluster.ethernetStaticIp,
+    enabledProtocols,
+    maxSubDevices:
+      typeof cf.maxSubDevices === 'number' ? cf.maxSubDevices : cluster.maxSubDevices,
+    mqttSaveIntervalSec:
+      typeof settings.telemetryIntervalSec === 'number'
+        ? settings.telemetryIntervalSec
+        : cluster.mqttSaveIntervalSec,
+    healthReportIntervalSec:
+      typeof cf.healthReportIntervalSec === 'number'
+        ? cf.healthReportIntervalSec
+        : cluster.healthReportIntervalSec,
+    enableOnboardIo:
+      typeof cf.enableOnboardIo === 'boolean' ? cf.enableOnboardIo : cluster.enableOnboardIo,
+    enableLocalRuleEngine:
+      typeof cf.enableLocalRuleEngine === 'boolean'
+        ? cf.enableLocalRuleEngine
+        : cluster.enableLocalRuleEngine,
+    scheduledRestartTime:
+      typeof cf.scheduledRestartTime === 'string'
+        ? cf.scheduledRestartTime
+        : cluster.scheduledRestartTime,
+    customTopicsJson,
+  };
+}
+
 function normalizeGateway(item: Record<string, any>, site?: LocationSummary): ClusterRecord {
   const uuid = String(item.id || item.gatewayUuid || '');
   return {
@@ -617,13 +677,141 @@ export async function liveBackendFetch<T = unknown>(
         }
         throw new ApiError(404, 'NOT_FOUND', `Gateway cluster "${uuid}" not found`);
       }
+      const getSiteId = found.locationId || sites[0]?.id || '1';
+      if (found.status !== 'PENDING_APPROVAL') {
+        const settingsRes = await rawRequest<Record<string, any>>(
+          CONFIG_API_BASE,
+          `/sites/${getSiteId}/gateways/${uuid}/settings`
+        );
+        if (settingsRes.ok && settingsRes.data) {
+          return hydrateClusterSettings(found, settingsRes.data) as unknown as T;
+        }
+      }
       return found as unknown as T;
     }
     const siteId = found?.locationId || sites[0]?.id || '1';
     if (method === 'PATCH') {
+      if (found?.status === 'PENDING_APPROVAL') {
+        throw new ApiError(
+          409,
+          'PENDING_CLAIM',
+          'This gateway claim is still pending approval. Approve the claim before modifying gateway settings.'
+        );
+      }
+
+      const bodyObj = options.body ? (JSON.parse(String(options.body)) as Record<string, any>) : {};
+      const [gwDetailRes, settingsRes] = await Promise.all([
+        rawRequest<Record<string, any>>(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}`),
+        rawRequest<Record<string, any>>(
+          CONFIG_API_BASE,
+          `/sites/${siteId}/gateways/${uuid}/settings`
+        ),
+      ]);
+
+      const currentGw = gwDetailRes.ok ? gwDetailRes.data : null;
+      const existingSettings = settingsRes.ok ? settingsRes.data : null;
+
+      if (typeof bodyObj.name === 'string' && bodyObj.name.trim() && currentGw) {
+        const nextName = bodyObj.name.trim();
+        if (nextName !== currentGw.name) {
+          const draftVer = Number(currentGw.draftVersion ?? 1);
+          await strictRequest(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}`, {
+            method: 'PATCH',
+            headers: { 'If-Match': `"draft-${draftVer}"` },
+            body: JSON.stringify({ name: nextName }),
+          });
+        }
+      }
+
+      const existingCf = (existingSettings?.customFields || {}) as Record<string, unknown>;
+      const customFields: Record<string, string | number | boolean | null> = {};
+      for (const [k, v] of Object.entries(existingCf)) {
+        if (
+          /^[a-zA-Z0-9._:-]{1,64}$/.test(k) &&
+          (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
+        ) {
+          customFields[k] = typeof v === 'string' ? v.slice(0, 4096) : v;
+        }
+      }
+
+      if (bodyObj.networkMode !== undefined) {
+        customFields.networkMode = String(bodyObj.networkMode);
+      }
+      if (bodyObj.cellularApn !== undefined) {
+        customFields.cellularApn = bodyObj.cellularApn ? String(bodyObj.cellularApn).slice(0, 128) : null;
+      }
+      if (bodyObj.ethernetStaticIp !== undefined) {
+        const ipStr = bodyObj.ethernetStaticIp ? String(bodyObj.ethernetStaticIp).trim().slice(0, 64) : '';
+        customFields.ethernetStaticIp = ipStr || null;
+        customFields.ethernetIpMode = ipStr ? 'STATIC' : 'DHCP';
+      }
+      if (Array.isArray(bodyObj.enabledProtocols)) {
+        customFields.enabledProtocols = JSON.stringify(bodyObj.enabledProtocols).slice(0, 4096);
+      }
+      if (bodyObj.maxSubDevices !== undefined) {
+        customFields.maxSubDevices = Math.max(1, Math.trunc(Number(bodyObj.maxSubDevices) || 32));
+      }
+      if (bodyObj.healthReportIntervalSec !== undefined) {
+        customFields.healthReportIntervalSec = Math.max(
+          10,
+          Math.trunc(Number(bodyObj.healthReportIntervalSec) || 300)
+        );
+      }
+      if (bodyObj.enableOnboardIo !== undefined) {
+        customFields.enableOnboardIo = Boolean(bodyObj.enableOnboardIo);
+      }
+      if (bodyObj.enableLocalRuleEngine !== undefined) {
+        customFields.enableLocalRuleEngine = Boolean(bodyObj.enableLocalRuleEngine);
+      }
+      if (bodyObj.scheduledRestartTime !== undefined) {
+        customFields.scheduledRestartTime = bodyObj.scheduledRestartTime
+          ? String(bodyObj.scheduledRestartTime).slice(0, 64)
+          : null;
+      }
+      if (bodyObj.customTopics && typeof bodyObj.customTopics === 'object') {
+        customFields.customTopicsJson = JSON.stringify(bodyObj.customTopics).slice(0, 4096);
+      }
+
+      const telemetryIntervalSec = Math.min(
+        3600,
+        Math.max(
+          1,
+          Math.trunc(
+            Number(bodyObj.mqttSaveIntervalSec ?? existingSettings?.telemetryIntervalSec ?? 30) || 30
+          )
+        )
+      );
+      const recoveryWindowSec = Math.min(
+        600,
+        Math.max(5, Math.trunc(Number(existingSettings?.recoveryWindowSec ?? 30) || 30))
+      );
+
+      const existingNet = (existingSettings?.networkProfile || {}) as Record<string, any>;
+      const nextNetProfile: Record<string, string> = {};
+      const wifiVal =
+        bodyObj.wifiSsid !== undefined ? String(bodyObj.wifiSsid).trim() : String(existingNet.wifiSsid || '').trim();
+      if (wifiVal) nextNetProfile.wifiSsid = wifiVal.slice(0, 64);
+      if (typeof existingNet.ntpServer === 'string' && existingNet.ntpServer.trim()) {
+        nextNetProfile.ntpServer = existingNet.ntpServer.trim().slice(0, 128);
+      }
+      if (typeof existingNet.credentialRef === 'string' && existingNet.credentialRef.trim()) {
+        nextNetProfile.credentialRef = existingNet.credentialRef.trim().slice(0, 128);
+      }
+
+      const putPayload: Record<string, any> = {
+        telemetryIntervalSec,
+        recoveryWindowSec,
+      };
+      if (Object.keys(nextNetProfile).length > 0) {
+        putPayload.networkProfile = nextNetProfile;
+      }
+      if (Object.keys(customFields).length > 0) {
+        putPayload.customFields = customFields;
+      }
+
       return strictRequest(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}/settings`, {
         method: 'PUT',
-        body: options.body,
+        body: JSON.stringify(putPayload),
       });
     }
   }

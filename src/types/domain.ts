@@ -121,6 +121,7 @@ export interface ClusterRecord {
   wifiPassword?: string | null;
   hasWifiPassword?: boolean;
   cellularApn?: string | null;
+  ethernetStaticIp?: string | null;
   enabledProtocols: Array<ProtocolType | string>;
   maxSubDevices: number;
   mqttSaveIntervalSec: number;

@@ -70,6 +70,7 @@ export default function ClusterSettingsPage() {
         wifiSsid: cluster.wifiSsid || '',
         wifiPassword: '',
         cellularApn: cluster.cellularApn || '',
+        ethernetStaticIp: cluster.ethernetStaticIp || '',
         enabledProtocols: cluster.enabledProtocols || [],
         maxSubDevices: cluster.maxSubDevices,
         mqttSaveIntervalSec: cluster.mqttSaveIntervalSec,
@@ -106,7 +107,17 @@ export default function ClusterSettingsPage() {
   }, [cluster]);
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      const trimmedStaticIp = String(form.ethernetStaticIp || '').trim();
+      if (form.networkMode === 'ETHERNET' && trimmedStaticIp) {
+        const ipv4Re =
+          /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+        if (!ipv4Re.test(trimmedStaticIp)) {
+          throw new Error(
+            'Invalid Static IPv4 address (e.g. 192.168.1.50). Leave blank for Dynamic DHCP.'
+          );
+        }
+      }
       const primaryMeta = resolveMqttProfilePayload(DEFAULT_MQTT_PROFILE_ID, mqttProfiles);
       const thirdPartyPayload = (form.thirdPartyMqttConfigs || []).map((entry: ThirdPartyMqttEntry) => ({
         id: entry.id,
@@ -118,6 +129,8 @@ export default function ClusterSettingsPage() {
         method: 'PATCH',
         body: JSON.stringify({
           ...form,
+          ethernetStaticIp:
+            form.networkMode === 'ETHERNET' && trimmedStaticIp ? trimmedStaticIp : null,
           customTopics: {
             ...form.customTopics,
             topicStatus: form.topicStatus,
@@ -272,6 +285,20 @@ export default function ClusterSettingsPage() {
               <option value="4G_LTE">4G_LTE</option>
             </select>
           </div>
+          {form.networkMode === 'ETHERNET' && (
+            <div className="col-md-5">
+              <label className="form-label fw-medium">Static IP Address (Optional)</label>
+              <input
+                className="form-control font-monospace"
+                value={form.ethernetStaticIp || ''}
+                onChange={(e) => setForm({ ...form, ethernetStaticIp: e.target.value })}
+                placeholder="e.g. 192.168.1.50 (blank = Dynamic DHCP)"
+              />
+              <div className="form-text">
+                Leave empty for Dynamic IP (DHCP), or enter a static IPv4 to assign a fixed IP.
+              </div>
+            </div>
+          )}
           {form.networkMode === 'WIFI' && (
             <>
               <div className="col-md-4">
