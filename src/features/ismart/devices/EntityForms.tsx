@@ -1,5 +1,25 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Inbox, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Battery,
+  Bluetooth,
+  Car,
+  Cctv,
+  ChevronDown,
+  Cpu,
+  Droplet,
+  Fingerprint,
+  Gauge,
+  Inbox,
+  Lock,
+  Nfc,
+  Radar,
+  Radio,
+  Siren,
+  Thermometer,
+  Trash2,
+} from 'lucide-react';
 import type {
   DeviceEntityModuleRow,
   DeviceTemplateItem,
@@ -11,6 +31,124 @@ import type {
   NetworkingGatewayEntity,
 } from '../ismartStore';
 import { getBreadcrumbPath } from '../location/locationHelpers';
+
+interface HardwareIconOption {
+  value: string;
+  label: string;
+  Icon: React.ComponentType<{ size?: number; className?: string }>;
+}
+
+const HARDWARE_ICON_OPTIONS: HardwareIconOption[] = [
+  { value: 'Battery', label: 'Battery', Icon: Battery },
+  { value: 'Camera', label: 'Camera', Icon: Cctv },
+  { value: 'Access Lock', label: 'Access Lock', Icon: Lock },
+  { value: 'Water Sensor', label: 'Water Sensor', Icon: Droplet },
+  { value: 'Siren', label: 'Siren', Icon: Siren },
+  { value: 'Alert', label: 'Alert', Icon: AlertTriangle },
+  { value: 'Smoke Sensor', label: 'Smoke Sensor', Icon: Radar },
+  { value: 'Energy Meter', label: 'Energy Meter', Icon: Gauge },
+  { value: 'Thermostat', label: 'Thermostat', Icon: Thermometer },
+  { value: 'Vehicle', label: 'Vehicle', Icon: Car },
+  { value: 'Card Reader', label: 'Card Reader', Icon: Nfc },
+  { value: 'Device', label: 'Device', Icon: Cpu },
+  { value: 'Fingerprint', label: 'Fingerprint', Icon: Fingerprint },
+  { value: 'Bluetooth', label: 'Bluetooth', Icon: Bluetooth },
+  { value: 'AccessPoint', label: 'AccessPoint', Icon: Radio },
+];
+
+function HardwareIconPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [open]);
+
+  const current =
+    HARDWARE_ICON_OPTIONS.find(
+      (opt) => opt.value.toLowerCase() === value.toLowerCase() || opt.label.toLowerCase() === value.toLowerCase()
+    ) || HARDWARE_ICON_OPTIONS[11];
+  const SelectedIcon = current.Icon;
+
+  return (
+    <div ref={wrapRef} className="position-relative">
+      <button
+        type="button"
+        className="form-control d-flex align-items-center justify-content-between text-start bg-white"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="d-inline-flex align-items-center gap-2">
+          <SelectedIcon size={16} className="text-dark" />
+          <span>{value || current.label}</span>
+        </span>
+        <ChevronDown size={15} className="text-secondary" />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Select Hardware Icon"
+          className="position-absolute start-0 mt-1 bg-white border rounded-3 p-3"
+          style={{
+            zIndex: 1060,
+            width: 264,
+            boxShadow: 'rgba(149, 157, 165, 0.28) 0px 8px 24px',
+            borderColor: '#E2E8F0',
+          }}
+        >
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: 10,
+            }}
+          >
+            {HARDWARE_ICON_OPTIONS.map((opt) => {
+              const IconComp = opt.Icon;
+              const isSelected = current.value === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  title={opt.label}
+                  aria-label={opt.label}
+                  className="btn d-flex align-items-center justify-content-center p-2 rounded-2"
+                  style={{
+                    height: 48,
+                    backgroundColor: isSelected ? '#EFF6FF' : '#FFFFFF',
+                    border: isSelected ? '1.5px solid #2563EB' : '1px solid transparent',
+                    color: isSelected ? '#1D4ED8' : '#0F172A',
+                  }}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                >
+                  <IconComp size={24} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function useLocationPathOptions(locations: IsmartLocationNode[]) {
   return useMemo(() => {
@@ -48,7 +186,7 @@ export function CreateNetworkingHardwareForm({
   const [hardwareType, setHardwareType] = useState('Cluster');
   const [connectionType, setConnectionType] = useState('Have Device Nodes');
   const [templateName, setTemplateName] = useState(networkTemplates[0]?.name || '');
-  const [icon, setIcon] = useState('Gateway Antenna');
+  const [icon, setIcon] = useState('AccessPoint');
   const [mobilityType, setMobilityType] = useState<'Static' | 'Moving'>('Static');
 
   const initialFields = useMemo(() => {
@@ -163,16 +301,7 @@ export function CreateNetworkingHardwareForm({
                 <label className="form-label fw-medium">
                   Icon <span className="text-danger">*</span>
                 </label>
-                <select
-                  className="form-select"
-                  value={icon}
-                  onChange={(e) => setIcon(e.target.value)}
-                >
-                  <option value="Gateway Antenna">Gateway Antenna</option>
-                  <option value="Tower">Tower</option>
-                  <option value="Router">Router</option>
-                  <option value="Edge Node">Edge Node</option>
-                </select>
+                <HardwareIconPicker value={icon} onChange={setIcon} />
               </div>
               <div className="col-md-5">
                 <label className="form-label fw-medium d-block">
@@ -414,7 +543,7 @@ export function CreateDeviceForm({
   const [connectionType, setConnectionType] = useState('Through Network Hardware');
   const [parentNode, setParentNode] = useState(networkingGateways[0]?.name || '');
   const [templateName, setTemplateName] = useState(deviceTemplates[0]?.name || '');
-  const [icon, setIcon] = useState('Device');
+  const [icon, setIcon] = useState('Thermostat');
   const [mobilityType, setMobilityType] = useState<'Static' | 'Moving'>('Static');
 
   const resolvedModules = useMemo<DeviceEntityModuleRow[]>(() => {
@@ -553,17 +682,7 @@ export function CreateDeviceForm({
                 <label className="form-label fw-medium">
                   Icon <span className="text-danger">*</span>
                 </label>
-                <select
-                  className="form-select"
-                  value={icon}
-                  onChange={(e) => setIcon(e.target.value)}
-                >
-                  <option value="Energy Meter">Energy Meter</option>
-                  <option value="Thermostat">Thermostat</option>
-                  <option value="IO Controller">IO Controller</option>
-                  <option value="VFD Drive">VFD Drive</option>
-                  <option value="Rule Engine">Rule Engine</option>
-                </select>
+                <HardwareIconPicker value={icon} onChange={setIcon} />
               </div>
               <div className="col-md-5">
                 <label className="form-label fw-medium d-block">

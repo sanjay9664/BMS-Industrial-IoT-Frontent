@@ -22,6 +22,7 @@ export default function IsmartDevicesModulesPage() {
   const setModuleTemplates = useIsmartStore((s) => s.setModuleTemplates);
   const setDeviceTemplates = useIsmartStore((s) => s.setDeviceTemplates);
   const setNetworkingGateways = useIsmartStore((s) => s.setNetworkingGateways);
+  const setGatewayClaims = useIsmartStore((s) => s.setGatewayClaims);
   const setModuleGroups = useIsmartStore((s) => s.setModuleGroups);
   const setDeviceEntities = useIsmartStore((s) => s.setDeviceEntities);
 
@@ -48,6 +49,7 @@ export default function IsmartDevicesModulesPage() {
       setModuleTemplates(data.moduleTemplates);
       setDeviceTemplates(data.deviceTemplates);
       setNetworkingGateways(data.networkingGateways);
+      setGatewayClaims(data.gatewayClaims);
       setModuleGroups(data.moduleGroups);
       setDeviceEntities(data.deviceEntities);
     } catch (err) {
@@ -63,6 +65,7 @@ export default function IsmartDevicesModulesPage() {
     setModuleTemplates,
     setDeviceTemplates,
     setNetworkingGateways,
+    setGatewayClaims,
     setModuleGroups,
     setDeviceEntities,
   ]);

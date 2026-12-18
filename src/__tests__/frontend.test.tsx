@@ -453,4 +453,160 @@ describe('SochIoT UI Components & Schemas', () => {
     expect(screen.getByText('Select Date Range')).toBeInTheDocument();
     cleanup();
   });
+
+  it('supports Gateway Edit/Suspend, Pending Claims Approve/Reject, and Device Module Edit preserving siblings', async () => {
+    localStorage.removeItem('sochiot_ismart_bms_v1');
+    useIsmartStore.setState({
+      gatewayClaims: [
+        {
+          id: 'claim-1',
+          siteId: 1,
+          locationPath: 'Main Site',
+          hardwareId: 'HW-CLAIM-01',
+          claimStatus: 'PENDING',
+        },
+        {
+          id: 'claim-2',
+          siteId: 1,
+          locationPath: 'Main Site',
+          hardwareId: 'HW-CLAIM-02',
+          claimStatus: 'PENDING',
+        },
+      ],
+      networkingGateways: [
+        {
+          id: 'gw-100',
+          siteId: 1,
+          name: 'GW-ALPHA',
+          hardwareId: 'gw-alpha-id',
+          hardwareMode: 'Online',
+          locationPath: 'Main Site',
+          hardwareType: 'Cluster',
+          connectionType: 'Have Device Nodes',
+          templateName: 'tpl-1',
+          numberOfNodes: 1,
+          icon: 'AccessPoint',
+          mobilityType: 'Static',
+          networkFields: [],
+          lastUpdated: 'now',
+          gatewayStatus: 'ONLINE',
+          telemetryIntervalSec: 30,
+          recoveryWindowSec: 30,
+        },
+      ],
+      deviceEntities: [
+        {
+          id: 'dev-100',
+          siteId: 1,
+          name: 'METER-100',
+          hardwareId: 'meter-100-sn',
+          hardwareMode: 'Online',
+          locationPath: 'Main Site',
+          parentNode: 'GW-ALPHA',
+          connectionType: 'Through Network Hardware',
+          templateName: 'SUNSTAR',
+          icon: 'Device',
+          mobilityType: 'Static',
+          modules: [
+            {
+              moduleName: 'READ',
+              moduleNumber: '1',
+              moduleType: 'general',
+              moduleSubType: 'PARM',
+              sochiotFieldName: 'voltage',
+              dataType: 'FLOAT',
+              unit: 'V',
+            },
+            {
+              moduleName: 'WRITE',
+              moduleNumber: '2',
+              moduleType: 'general',
+              moduleSubType: 'WRITE',
+              sochiotFieldName: 'relay',
+              dataType: 'BOOLEAN',
+            },
+          ],
+          lastUpdated: 'now',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <IsmartDevicesModulesPage />
+      </MemoryRouter>
+    );
+
+    // 1. Pending Gateway Claims Approve & Reject popups
+    expect(screen.getByText('Pending Gateway Claims')).toBeInTheDocument();
+    expect(screen.getByText('HW-CLAIM-01')).toBeInTheDocument();
+
+    const approveBtns = screen.getAllByRole('button', { name: /Approve/i });
+    fireEvent.click(approveBtns[0]);
+    expect(screen.getByText('Approve Gateway Claim')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/ec24d719/i), {
+      target: { value: 'ec24d719-c74d-4b2c-bf5f-4787fbfb2537' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Approve/i }));
+    await waitFor(() =>
+      expect(
+        useIsmartStore.getState().gatewayClaims.find((c) => c.id === 'claim-1')?.claimStatus
+      ).toBe('APPROVED')
+    );
+
+    const rejectBtns = screen.getAllByRole('button', { name: /Reject/i });
+    fireEvent.click(rejectBtns[0]);
+    expect(screen.getByText('Reject Gateway Claim')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Explain why this hardware claim is rejected/i), {
+      target: { value: 'Unauthorized serial' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Reject/i }));
+    await waitFor(() =>
+      expect(
+        useIsmartStore.getState().gatewayClaims.find((c) => c.id === 'claim-2')?.claimStatus
+      ).toBe('REJECTED')
+    );
+
+    // 2. Gateway Edit & Settings + Suspend
+    fireEvent.click(screen.getByText('GW-ALPHA'));
+    expect(screen.getByText('View Networking Hardware')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Edit$/i }));
+    expect(screen.getByText('Gateway Settings')).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue('GW-ALPHA'), {
+      target: { value: 'GW-ALPHA-UPDATED' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() =>
+      expect(useIsmartStore.getState().networkingGateways[0].name).toBe('GW-ALPHA-UPDATED')
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Suspend$/i }));
+    expect(screen.getByText(/Suspend Gateway — GW-ALPHA-UPDATED/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Enter reason \(1-240 characters\)/i), {
+      target: { value: 'Maintenance window' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Suspend/i }));
+    await waitFor(() =>
+      expect(useIsmartStore.getState().networkingGateways[0].gatewayStatus).toBe('SUSPENDED')
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Back to List/i }));
+
+    // 3. Device Module Edit via Pencil preserving sibling modules
+    fireEvent.click(screen.getByRole('tab', { name: /Devices/i }));
+    fireEvent.click(screen.getByText('METER-100'));
+    expect(screen.getByText('Module templates')).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Edit READ'));
+    expect(screen.getByText('Edit Module Instance')).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue('READ'), {
+      target: { value: 'READ_VOLTAGE' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => {
+      const mods = useIsmartStore.getState().deviceEntities[0].modules;
+      expect(mods).toHaveLength(2);
+      expect(mods[0].moduleName).toBe('READ_VOLTAGE');
+      expect(mods[1].moduleName).toBe('WRITE');
+    });
+    cleanup();
+  });
 });

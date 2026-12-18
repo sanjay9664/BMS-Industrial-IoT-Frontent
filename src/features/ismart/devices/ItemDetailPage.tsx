@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { AlertTriangle, ArrowLeft, Cpu, Eye, Pencil, Radio } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Cpu, Eye, Pencil, PlusCircle, Radio, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/common/Primitives';
 import { getStoredToken, isStandaloneMode } from '@/lib/api';
 import type { DetailRecord } from './DetailModalViews';
 import {
   deleteDeviceEntityInBackend,
+  fetchGatewayDetailAndSettingsFromBackend,
+  suspendGatewayInBackend,
   updateDeviceEntityInBackend,
+  updateDeviceModuleInBackend,
+  updateGatewayAndSettingsInBackend,
 } from '../ismartApi';
 import { useIsmartStore, type ModuleTemplateField, type TemplateDataType } from '../ismartStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -25,12 +29,17 @@ export function ItemDetailPage({
   detail,
   onBack,
   onSelectDetail,
+  onSyncBackend,
 }: {
   detail: DetailRecord;
   onBack: () => void;
   onSelectDetail?: (next: DetailRecord) => void;
+  onSyncBackend?: () => Promise<void>;
 }) {
   const locations = useIsmartStore((s) => s.locations);
+  const networkTemplates = useIsmartStore((s) => s.networkTemplates);
+  const addNetworkTemplateField = useIsmartStore((s) => s.addNetworkTemplateField);
+  const deleteNetworkTemplateField = useIsmartStore((s) => s.deleteNetworkTemplateField);
   const deviceTemplates = useIsmartStore((s) => s.deviceTemplates);
   const moduleTemplates = useIsmartStore((s) => s.moduleTemplates);
   const networkingGateways = useIsmartStore((s) => s.networkingGateways);
@@ -47,6 +56,14 @@ export function ItemDetailPage({
 
   const [modFieldTab, setModFieldTab] = useState<'SETTING' | 'EVENT'>('SETTING');
   const [addFieldOpen, setAddFieldOpen] = useState(false);
+  const [addNetFieldOpen, setAddNetFieldOpen] = useState(false);
+  const [newNetField, setNewNetField] = useState({
+    fieldName: '',
+    displayName: '',
+    fieldType: 'Write' as 'Read' | 'Write',
+    dataType: 'Text Short' as TemplateDataType,
+    supportedValues: '',
+  });
   const [newField, setNewField] = useState({
     fieldName: '',
     displayName: '',
@@ -64,6 +81,8 @@ export function ItemDetailPage({
   const [editDtDesc, setEditDtDesc] = useState('');
 
   const [editGwOpen, setEditGwOpen] = useState(false);
+  const [editGwLoading, setEditGwLoading] = useState(false);
+  const [editGwSaving, setEditGwSaving] = useState(false);
   const [editGwForm, setEditGwForm] = useState({
     name: '',
     hardwareId: '',
@@ -73,7 +92,16 @@ export function ItemDetailPage({
     mobilityType: 'Static' as 'Static' | 'Moving',
     icon: 'AccessPoint',
     locationPath: '',
+    hardwareRevisionId: '',
+    telemetryIntervalSec: '30',
+    recoveryWindowSec: '30',
+    wifiSsid: '',
+    ntpServer: '',
+    draftVersion: 1,
   });
+  const [suspendGwOpen, setSuspendGwOpen] = useState(false);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendingGw, setSuspendingGw] = useState(false);
 
   const [editDevOpen, setEditDevOpen] = useState(false);
   const [editDevForm, setEditDevForm] = useState({
@@ -89,11 +117,18 @@ export function ItemDetailPage({
   });
 
   const [editModIdx, setEditModIdx] = useState<number | null>(null);
+  const [editModSaving, setEditModSaving] = useState(false);
   const [editModForm, setEditModForm] = useState({
     moduleName: '',
     moduleNumber: '1',
     moduleType: 'general',
     moduleSubType: '',
+    sochiotFieldName: '',
+    dataType: 'FLOAT',
+    unit: '',
+    settingId: undefined as number | undefined,
+    moduleId: undefined as number | undefined,
+    moduleKey: undefined as string | undefined,
   });
 
   let viewHeading = '';
@@ -106,6 +141,11 @@ export function ItemDetailPage({
   else if (detail.kind === 'DEVICE_ENTITY') viewHeading = 'View Device';
 
   // Live store lookup so edits / added fields reflect immediately
+  const liveNetTpl =
+    detail.kind === 'NETWORK_TEMPLATE'
+      ? networkTemplates.find((n) => n.id === detail.item.id) || detail.item
+      : null;
+
   const liveModTpl =
     detail.kind === 'MODULE_TEMPLATE'
       ? moduleTemplates.find((m) => m.id === detail.item.id) || detail.item
@@ -154,24 +194,43 @@ export function ItemDetailPage({
       </div>
 
       {/* 1. View Network Template */}
-      {detail.kind === 'NETWORK_TEMPLATE' && (
+      {detail.kind === 'NETWORK_TEMPLATE' && liveNetTpl && (
         <>
           <div className="row g-3 mb-4">
             <div className="col-md-6">
               <div className="text-muted small mb-1">Name:</div>
               <div className="fw-medium" style={{ fontSize: 14, color: '#0F172A' }}>
-                {detail.item.name}
+                {liveNetTpl.name}
               </div>
             </div>
             <div className="col-md-6">
               <div className="text-muted small mb-1">Network Template Type:</div>
               <div className="fw-medium" style={{ fontSize: 14, color: '#0F172A' }}>
-                {detail.item.nodeType}
+                {liveNetTpl.nodeType}
               </div>
             </div>
           </div>
 
-          <h6 className="fw-bold mb-2">Network Fields</h6>
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h6 className="fw-bold mb-0">Network Fields</h6>
+            <button
+              type="button"
+              className="btn btn-sm btn-sochiot-primary d-inline-flex align-items-center gap-1"
+              onClick={() => {
+                setNewNetField({
+                  fieldName: '',
+                  displayName: '',
+                  fieldType: 'Write',
+                  dataType: 'Text Short',
+                  supportedValues: '',
+                });
+                setAddNetFieldOpen(true);
+              }}
+            >
+              <PlusCircle size={14} />
+              <span>Add Network Field</span>
+            </button>
+          </div>
           <div className="sochiot-table-wrap">
             <table className="table ismart-list-table">
               <thead>
@@ -181,29 +240,138 @@ export function ItemDetailPage({
                   <th>Field Type</th>
                   <th>Data Type</th>
                   <th>Supported Values</th>
+                  <th className="text-end">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {detail.item.fields.length === 0 ? (
+                {liveNetTpl.fields.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-center text-muted py-4">
-                      No network fields configured
+                    <td colSpan={6} className="text-center text-muted py-4">
+                      No network fields configured. Click <strong>Add Network Field</strong> to add fields.
                     </td>
                   </tr>
                 ) : (
-                  detail.item.fields.map((f) => (
+                  liveNetTpl.fields.map((f) => (
                     <tr key={f.id} title={f.displayName}>
                       <td className="fw-medium">{f.fieldName}</td>
                       <td>{f.displayName}</td>
                       <td>{f.fieldType}</td>
                       <td>{f.dataType}</td>
                       <td className="text-muted small font-monospace">{f.supportedValues || ''}</td>
+                      <td className="text-end">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-link text-danger p-1"
+                          title="Remove field"
+                          onClick={() => {
+                            deleteNetworkTemplateField(liveNetTpl.id, f.id);
+                            addToast({ type: 'info', title: 'Network Field Removed' });
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
           </div>
+
+          <Modal
+            open={addNetFieldOpen}
+            title={`Add Network Field — ${liveNetTpl.name}`}
+            onClose={() => setAddNetFieldOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sochiot-outline"
+                  onClick={() => setAddNetFieldOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sochiot-primary px-4"
+                  disabled={!newNetField.fieldName.trim() || !newNetField.displayName.trim()}
+                  onClick={() => {
+                    addNetworkTemplateField(liveNetTpl.id, {
+                      id: `nf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      fieldName: newNetField.fieldName.trim(),
+                      displayName: newNetField.displayName.trim(),
+                      fieldType: newNetField.fieldType,
+                      dataType: newNetField.dataType,
+                      supportedValues: newNetField.supportedValues.trim() || undefined,
+                    });
+                    addToast({ type: 'success', title: 'Network Field Added' });
+                    setAddNetFieldOpen(false);
+                  }}
+                >
+                  Add Field
+                </button>
+              </>
+            }
+          >
+            <div className="row g-3">
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Field Name *</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. baudrate"
+                  value={newNetField.fieldName}
+                  onChange={(e) => setNewNetField((f) => ({ ...f, fieldName: e.target.value }))}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Display Name *</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. Baud Rate"
+                  value={newNetField.displayName}
+                  onChange={(e) => setNewNetField((f) => ({ ...f, displayName: e.target.value }))}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Field Type</label>
+                <select
+                  className="form-select"
+                  value={newNetField.fieldType}
+                  onChange={(e) =>
+                    setNewNetField((f) => ({ ...f, fieldType: e.target.value as 'Read' | 'Write' }))
+                  }
+                >
+                  <option value="Read">Read</option>
+                  <option value="Write">Write</option>
+                </select>
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Data Type</label>
+                <select
+                  className="form-select"
+                  value={newNetField.dataType}
+                  onChange={(e) =>
+                    setNewNetField((f) => ({ ...f, dataType: e.target.value as TemplateDataType }))
+                  }
+                >
+                  {DATA_TYPES.map((dt) => (
+                    <option key={dt} value={dt}>
+                      {dt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-12">
+                <label className="form-label fw-medium">Supported Values</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. 300|1200|2400|9600|19200 or ETHERNET|GSM|WIFI"
+                  value={newNetField.supportedValues}
+                  onChange={(e) => setNewNetField((f) => ({ ...f, supportedValues: e.target.value }))}
+                />
+              </div>
+            </div>
+          </Modal>
         </>
       )}
 
@@ -656,7 +824,7 @@ export function ItemDetailPage({
                 <button
                   type="button"
                   className="btn btn-sm btn-sochiot-primary px-4"
-                  onClick={() => {
+                  onClick={async () => {
                     setEditGwForm({
                       name: liveGw.name,
                       hardwareId: liveGw.hardwareId,
@@ -666,12 +834,63 @@ export function ItemDetailPage({
                       mobilityType: liveGw.mobilityType,
                       icon: liveGw.icon,
                       locationPath: liveGw.locationPath,
+                      hardwareRevisionId: liveGw.hardwareRevisionId || '',
+                      telemetryIntervalSec: String(liveGw.telemetryIntervalSec ?? 30),
+                      recoveryWindowSec: String(liveGw.recoveryWindowSec ?? 30),
+                      wifiSsid: liveGw.wifiSsid || '',
+                      ntpServer: liveGw.ntpServer || '',
+                      draftVersion: liveGw.draftVersion ?? 1,
                     });
                     setEditGwOpen(true);
+
+                    if (liveBackendEnabled && getStoredToken() && !liveGw.isPendingClaim) {
+                      setEditGwLoading(true);
+                      try {
+                        const siteId = liveGw.siteId || 1;
+                        const { gateway, settings } = await fetchGatewayDetailAndSettingsFromBackend(
+                          siteId,
+                          liveGw.id
+                        );
+                        const netProfile = (settings?.networkProfile || {}) as Record<string, any>;
+                        setEditGwForm((prev) => ({
+                          ...prev,
+                          name: String(gateway?.name || prev.name),
+                          hardwareId: String(gateway?.hardwareId || prev.hardwareId),
+                          hardwareRevisionId: String(
+                            gateway?.hardwareRevisionId || prev.hardwareRevisionId || ''
+                          ),
+                          draftVersion: Number(gateway?.draftVersion ?? prev.draftVersion),
+                          telemetryIntervalSec: String(
+                            settings?.telemetryIntervalSec ?? prev.telemetryIntervalSec
+                          ),
+                          recoveryWindowSec: String(
+                            settings?.recoveryWindowSec ?? prev.recoveryWindowSec
+                          ),
+                          wifiSsid: String(netProfile.wifiSsid || prev.wifiSsid || ''),
+                          ntpServer: String(netProfile.ntpServer || prev.ntpServer || ''),
+                        }));
+                      } catch {
+                        // Keep pre-populated local values if settings fetch fails
+                      } finally {
+                        setEditGwLoading(false);
+                      }
+                    }
                   }}
                 >
                   Edit
                 </button>
+                {!liveGw.isPendingClaim && liveGw.gatewayStatus !== 'SUSPENDED' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-warning px-4"
+                    onClick={() => {
+                      setSuspendReason('');
+                      setSuspendGwOpen(true);
+                    }}
+                  >
+                    Suspend
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm btn-danger px-4"
@@ -730,15 +949,39 @@ export function ItemDetailPage({
             onClose={() => setEditGwOpen(false)}
             footer={
               <>
-                <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => setEditGwOpen(false)}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sochiot-outline"
+                  onClick={() => setEditGwOpen(false)}
+                  disabled={editGwSaving}
+                >
                   Cancel
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-sochiot-primary px-4"
-                  disabled={!editGwForm.name.trim()}
-                  onClick={() => {
-                    updateNetworkingGateway(liveGw.id, {
+                  disabled={!editGwForm.name.trim() || editGwSaving}
+                  onClick={async () => {
+                    const telemetrySec = Number(editGwForm.telemetryIntervalSec);
+                    const recoverySec = Number(editGwForm.recoveryWindowSec);
+                    if (!Number.isInteger(telemetrySec) || telemetrySec < 1 || telemetrySec > 3600) {
+                      addToast({
+                        type: 'error',
+                        title: 'Validation Error',
+                        message: 'Telemetry Interval must be an integer between 1 and 3600 seconds.',
+                      });
+                      return;
+                    }
+                    if (!Number.isInteger(recoverySec) || recoverySec < 5 || recoverySec > 600) {
+                      addToast({
+                        type: 'error',
+                        title: 'Validation Error',
+                        message: 'Recovery Window must be an integer between 5 and 600 seconds.',
+                      });
+                      return;
+                    }
+
+                    const patch: Partial<typeof liveGw> = {
                       name: editGwForm.name.trim(),
                       hardwareId: editGwForm.hardwareId.trim(),
                       hardwareMode: editGwForm.hardwareMode,
@@ -747,17 +990,66 @@ export function ItemDetailPage({
                       mobilityType: editGwForm.mobilityType,
                       icon: editGwForm.icon.trim() || 'AccessPoint',
                       locationPath: editGwForm.locationPath.trim(),
-                    });
+                      hardwareRevisionId: editGwForm.hardwareRevisionId.trim() || undefined,
+                      telemetryIntervalSec: telemetrySec,
+                      recoveryWindowSec: recoverySec,
+                      wifiSsid: editGwForm.wifiSsid.trim() || undefined,
+                      ntpServer: editGwForm.ntpServer.trim() || undefined,
+                    };
+
+                    if (liveBackendEnabled && getStoredToken()) {
+                      if (liveGw.isPendingClaim) {
+                        addToast({
+                          type: 'warning',
+                          title: 'Pending Gateway Claim',
+                          message: 'Approve this claim in Pending Gateway Claims before editing settings.',
+                        });
+                        return;
+                      }
+                      setEditGwSaving(true);
+                      try {
+                        const siteId = liveGw.siteId || 1;
+                        const { gateway } = await updateGatewayAndSettingsInBackend(siteId, liveGw.id, {
+                          name: editGwForm.name.trim(),
+                          hardwareRevisionId: editGwForm.hardwareRevisionId.trim() || undefined,
+                          telemetryIntervalSec: telemetrySec,
+                          recoveryWindowSec: recoverySec,
+                          wifiSsid: editGwForm.wifiSsid.trim() || undefined,
+                          ntpServer: editGwForm.ntpServer.trim() || undefined,
+                          draftVersion: editGwForm.draftVersion,
+                        });
+                        patch.draftVersion = Number(gateway?.draftVersion ?? editGwForm.draftVersion);
+                        updateNetworkingGateway(liveGw.id, patch);
+                        if (onSyncBackend) await onSyncBackend();
+                        addToast({ type: 'success', title: 'Networking Hardware Updated' });
+                        setEditGwOpen(false);
+                      } catch (err) {
+                        addToast({
+                          type: 'error',
+                          title: 'Update Failed',
+                          message:
+                            err instanceof Error ? err.message : 'Unable to update gateway & settings.',
+                        });
+                      } finally {
+                        setEditGwSaving(false);
+                      }
+                      return;
+                    }
+
+                    updateNetworkingGateway(liveGw.id, patch);
                     addToast({ type: 'success', title: 'Networking Hardware Updated' });
                     setEditGwOpen(false);
                   }}
                 >
-                  Save
+                  {editGwSaving ? 'Saving...' : 'Save'}
                 </button>
               </>
             }
           >
             <div className="row g-3">
+              {editGwLoading && (
+                <div className="col-12 small text-muted">Loading latest gateway settings from backend...</div>
+              )}
               <div className="col-12">
                 <label className="form-label fw-medium">Location</label>
                 <input
@@ -831,6 +1123,148 @@ export function ItemDetailPage({
                   className="form-control"
                   value={editGwForm.icon}
                   onChange={(e) => setEditGwForm((f) => ({ ...f, icon: e.target.value }))}
+                />
+              </div>
+
+              <div className="col-12 border-top pt-2 mt-2">
+                <div className="fw-semibold small text-secondary mb-2">Gateway Settings</div>
+              </div>
+              <div className="col-12">
+                <label className="form-label fw-medium">Hardware Revision ID (UUID)</label>
+                <input
+                  className="form-control font-monospace"
+                  placeholder="Optional hardware revision UUID"
+                  value={editGwForm.hardwareRevisionId}
+                  onChange={(e) =>
+                    setEditGwForm((f) => ({ ...f, hardwareRevisionId: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Telemetry Interval (sec, 1–3600) *</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={3600}
+                  className="form-control"
+                  value={editGwForm.telemetryIntervalSec}
+                  onChange={(e) =>
+                    setEditGwForm((f) => ({ ...f, telemetryIntervalSec: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Recovery Window (sec, 5–600) *</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={600}
+                  className="form-control"
+                  value={editGwForm.recoveryWindowSec}
+                  onChange={(e) =>
+                    setEditGwForm((f) => ({ ...f, recoveryWindowSec: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Wi-Fi SSID</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. sochiot-plant-wifi"
+                  value={editGwForm.wifiSsid}
+                  onChange={(e) => setEditGwForm((f) => ({ ...f, wifiSsid: e.target.value }))}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">NTP Server</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. pool.ntp.org"
+                  value={editGwForm.ntpServer}
+                  onChange={(e) => setEditGwForm((f) => ({ ...f, ntpServer: e.target.value }))}
+                />
+              </div>
+            </div>
+          </Modal>
+
+          <Modal
+            open={suspendGwOpen}
+            title={`Suspend Gateway — ${liveGw.name}`}
+            onClose={() => setSuspendGwOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sochiot-outline"
+                  onClick={() => setSuspendGwOpen(false)}
+                  disabled={suspendingGw}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-warning px-4"
+                  disabled={!suspendReason.trim() || suspendingGw}
+                  onClick={async () => {
+                    const reason = suspendReason.trim();
+                    if (!reason || reason.length > 240) {
+                      addToast({
+                        type: 'error',
+                        title: 'Validation Error',
+                        message: 'Suspend reason must be 1–240 characters.',
+                      });
+                      return;
+                    }
+                    setSuspendingGw(true);
+                    try {
+                      if (liveBackendEnabled && getStoredToken()) {
+                        const siteId = liveGw.siteId || 1;
+                        await suspendGatewayInBackend(siteId, liveGw.id, reason);
+                      }
+                      updateNetworkingGateway(liveGw.id, {
+                        gatewayStatus: 'SUSPENDED',
+                        hardwareMode: 'Offline',
+                        hardwareType: 'Cluster (Suspended)',
+                      });
+                      if (liveBackendEnabled && getStoredToken() && onSyncBackend) {
+                        await onSyncBackend();
+                      }
+                      addToast({
+                        type: 'success',
+                        title: 'Gateway Suspended',
+                        message: `"${liveGw.name}" is now suspended.`,
+                      });
+                      setSuspendGwOpen(false);
+                    } catch (err) {
+                      addToast({
+                        type: 'error',
+                        title: 'Suspend Failed',
+                        message: err instanceof Error ? err.message : 'Unable to suspend gateway.',
+                      });
+                    } finally {
+                      setSuspendingGw(false);
+                    }
+                  }}
+                >
+                  {suspendingGw ? 'Suspending...' : 'Confirm Suspend'}
+                </button>
+              </>
+            }
+          >
+            <div className="d-flex flex-column gap-3">
+              <div className="small text-muted">
+                Are you sure you want to suspend gateway <strong>{liveGw.name}</strong>? It will stop
+                accepting live telemetry until reactivated.
+              </div>
+              <div>
+                <label className="form-label fw-medium">Suspension Reason *</label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  maxLength={240}
+                  placeholder="Enter reason (1-240 characters)"
+                  value={suspendReason}
+                  onChange={(e) => setSuspendReason(e.target.value)}
                 />
               </div>
             </div>
@@ -1042,6 +1476,12 @@ export function ItemDetailPage({
                                   moduleNumber: m.moduleNumber,
                                   moduleType: m.moduleType,
                                   moduleSubType: m.moduleSubType,
+                                  sochiotFieldName: m.sochiotFieldName || '',
+                                  dataType: m.dataType || 'FLOAT',
+                                  unit: m.unit || '',
+                                  settingId: m.settingId,
+                                  moduleId: m.moduleId,
+                                  moduleKey: m.moduleKey,
                                 });
                               }}
                             >
@@ -1198,24 +1638,91 @@ export function ItemDetailPage({
             onClose={() => setEditModIdx(null)}
             footer={
               <>
-                <button type="button" className="btn btn-sm btn-sochiot-outline" onClick={() => setEditModIdx(null)}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sochiot-outline"
+                  onClick={() => setEditModIdx(null)}
+                  disabled={editModSaving}
+                >
                   Cancel
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-sochiot-primary px-4"
-                  disabled={!editModForm.moduleName.trim()}
-                  onClick={() => {
+                  disabled={!editModForm.moduleName.trim() || editModSaving}
+                  onClick={async () => {
                     if (editModIdx === null) return;
+                    const nameTrimmed = editModForm.moduleName.trim();
+                    const parsedNum = Number(editModForm.moduleNumber);
+                    if (!nameTrimmed) {
+                      addToast({
+                        type: 'error',
+                        title: 'Validation Error',
+                        message: 'Module Name is required.',
+                      });
+                      return;
+                    }
+                    if (!Number.isInteger(parsedNum) || parsedNum < 1) {
+                      addToast({
+                        type: 'error',
+                        title: 'Validation Error',
+                        message: 'Module Number must be a positive integer (>= 1).',
+                      });
+                      return;
+                    }
+
+                    const existingRow = liveDev.modules[editModIdx];
+                    const updatedMod = {
+                      ...existingRow,
+                      moduleName: nameTrimmed,
+                      moduleNumber: String(parsedNum),
+                      moduleType: editModForm.moduleType.trim() || 'general',
+                      moduleSubType: editModForm.moduleSubType.trim() || editModForm.dataType,
+                      sochiotFieldName: editModForm.sochiotFieldName.trim() || existingRow?.sochiotFieldName,
+                      dataType: editModForm.dataType,
+                      unit: editModForm.unit.trim() || undefined,
+                      settingId: editModForm.settingId,
+                      moduleId: parsedNum,
+                      moduleKey: editModForm.moduleKey,
+                    };
+
                     const updatedModules = liveDev.modules.map((m, i) =>
-                      i === editModIdx ? { ...editModForm, moduleName: editModForm.moduleName.trim() } : m
+                      i === editModIdx ? updatedMod : m
                     );
+
+                    if (liveBackendEnabled && getStoredToken()) {
+                      setEditModSaving(true);
+                      try {
+                        await updateDeviceModuleInBackend(
+                          liveDev,
+                          editModIdx,
+                          updatedMod,
+                          updatedModules,
+                          locations
+                        );
+                        updateDeviceEntity(liveDev.id, { modules: updatedModules });
+                        if (onSyncBackend) await onSyncBackend();
+                        addToast({ type: 'success', title: 'Module Updated' });
+                        setEditModIdx(null);
+                      } catch (err) {
+                        addToast({
+                          type: 'error',
+                          title: 'Module Update Failed',
+                          message:
+                            err instanceof Error ? err.message : 'Unable to save module settings.',
+                        });
+                      } finally {
+                        setEditModSaving(false);
+                      }
+                      return;
+                    }
+
                     updateDeviceEntity(liveDev.id, { modules: updatedModules });
                     addToast({ type: 'success', title: 'Module Updated' });
                     setEditModIdx(null);
                   }}
                 >
-                  Save
+                  {editModSaving ? 'Saving...' : 'Save'}
                 </button>
               </>
             }
@@ -1232,6 +1739,8 @@ export function ItemDetailPage({
               <div className="col-md-6">
                 <label className="form-label fw-medium">Module Number *</label>
                 <input
+                  type="number"
+                  min={1}
                   className="form-control"
                   value={editModForm.moduleNumber}
                   onChange={(e) => setEditModForm((f) => ({ ...f, moduleNumber: e.target.value }))}
@@ -1251,6 +1760,38 @@ export function ItemDetailPage({
                   className="form-control"
                   value={editModForm.moduleSubType}
                   onChange={(e) => setEditModForm((f) => ({ ...f, moduleSubType: e.target.value }))}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-medium">Field Name</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. temperature"
+                  value={editModForm.sochiotFieldName}
+                  onChange={(e) => setEditModForm((f) => ({ ...f, sochiotFieldName: e.target.value }))}
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-medium">Data Type</label>
+                <select
+                  className="form-select"
+                  value={editModForm.dataType}
+                  onChange={(e) => setEditModForm((f) => ({ ...f, dataType: e.target.value }))}
+                >
+                  <option value="FLOAT">FLOAT</option>
+                  <option value="INTEGER">INTEGER</option>
+                  <option value="BOOLEAN">BOOLEAN</option>
+                  <option value="STRING">STRING</option>
+                  <option value="ENUM">ENUM</option>
+                </select>
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-medium">Unit</label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. kWh"
+                  value={editModForm.unit}
+                  onChange={(e) => setEditModForm((f) => ({ ...f, unit: e.target.value }))}
                 />
               </div>
             </div>

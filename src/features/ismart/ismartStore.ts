@@ -175,6 +175,18 @@ export interface NetworkFieldValueItem {
   supportedValue: string;
 }
 
+export interface GatewayClaimItem {
+  id: string;
+  siteId: number;
+  locationPath: string;
+  hardwareId: string;
+  hardwareSerial?: string;
+  claimStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  expiresAt?: string;
+  createdAt?: string;
+  hardwareRevisionId?: string;
+}
+
 export interface NetworkingGatewayEntity {
   id: string;
   siteId?: number;
@@ -190,6 +202,17 @@ export interface NetworkingGatewayEntity {
   mobilityType: 'Static' | 'Moving';
   networkFields: NetworkFieldValueItem[];
   lastUpdated: string;
+  isPendingClaim?: boolean;
+  claimId?: string;
+  claimStatus?: string;
+  claimExpiresAt?: string;
+  gatewayStatus?: string;
+  draftVersion?: number;
+  hardwareRevisionId?: string;
+  telemetryIntervalSec?: number;
+  recoveryWindowSec?: number;
+  wifiSsid?: string;
+  ntpServer?: string;
 }
 
 export interface ModuleGroupEntity {
@@ -206,6 +229,13 @@ export interface DeviceEntityModuleRow {
   moduleNumber: string;
   moduleType: string;
   moduleSubType: string;
+  settingId?: number;
+  moduleId?: number;
+  sochiotFieldName?: string;
+  displayName?: string;
+  dataType?: string;
+  unit?: string;
+  moduleKey?: string;
 }
 
 export interface DeviceEntity {
@@ -224,6 +254,9 @@ export interface DeviceEntity {
   mobilityType: 'Static' | 'Moving';
   modules: DeviceEntityModuleRow[];
   lastUpdated: string;
+  configGatewayId?: string;
+  configDeviceId?: string;
+  configDraftVersion?: number;
 }
 
 interface IsmartStoreState {
@@ -231,10 +264,13 @@ interface IsmartStoreState {
   activeScopeId: string;
   rules: IsmartRule[];
   networkTemplates: NetworkTemplateItem[];
+  networkTemplateMeta: Record<string, { nodeType?: string; fields: NetworkTemplateField[] }>;
   moduleTypes: ModuleTypeItem[];
+  moduleTypeMeta: Record<string, { name?: string; identifier?: string; description?: string }>;
   moduleTemplates: ModuleTemplateItem[];
   deviceTemplates: DeviceTemplateItem[];
   networkingGateways: NetworkingGatewayEntity[];
+  gatewayClaims: GatewayClaimItem[];
   moduleGroups: ModuleGroupEntity[];
   deviceEntities: DeviceEntity[];
   emailGroups: EmailGroupItem[];
@@ -242,10 +278,21 @@ interface IsmartStoreState {
   setLocations: (locations: IsmartLocationNode[]) => void;
   setRules: (rules: IsmartRule[]) => void;
   setNetworkTemplates: (networkTemplates: NetworkTemplateItem[]) => void;
+  saveNetworkTemplateMeta: (
+    keyOrId: string,
+    meta: { nodeType?: string; fields: NetworkTemplateField[] }
+  ) => void;
+  addNetworkTemplateField: (tplId: string, field: NetworkTemplateField) => void;
+  deleteNetworkTemplateField: (tplId: string, fieldId: string) => void;
   setModuleTypes: (moduleTypes: ModuleTypeItem[]) => void;
+  saveModuleTypeMeta: (
+    keyOrId: string,
+    meta: { name?: string; identifier?: string; description?: string }
+  ) => void;
   setModuleTemplates: (moduleTemplates: ModuleTemplateItem[]) => void;
   setDeviceTemplates: (deviceTemplates: DeviceTemplateItem[]) => void;
   setNetworkingGateways: (networkingGateways: NetworkingGatewayEntity[]) => void;
+  setGatewayClaims: (gatewayClaims: GatewayClaimItem[]) => void;
   setModuleGroups: (moduleGroups: ModuleGroupEntity[]) => void;
   setDeviceEntities: (deviceEntities: DeviceEntity[]) => void;
   setEmailGroups: (emailGroups: EmailGroupItem[]) => void;
@@ -288,20 +335,120 @@ export const useIsmartStore = create<IsmartStoreState>()(
       rules: [],
       emailGroups: [],
       networkTemplates: [],
+      networkTemplateMeta: {},
       moduleTypes: [],
+      moduleTypeMeta: {},
       moduleTemplates: [],
       deviceTemplates: [],
       networkingGateways: [],
+      gatewayClaims: [],
       moduleGroups: [],
       deviceEntities: [],
   setActiveScopeId: (id) => set({ activeScopeId: id }),
   setLocations: (locations) => set({ locations }),
   setRules: (rules) => set({ rules }),
-  setNetworkTemplates: (networkTemplates) => set({ networkTemplates }),
-  setModuleTypes: (moduleTypes) => set({ moduleTypes }),
+  setNetworkTemplates: (networkTemplates) =>
+    set((s) => {
+      const merged = networkTemplates.map((nt) => {
+        const meta =
+          s.networkTemplateMeta[nt.id] ||
+          s.networkTemplateMeta[nt.name.toLowerCase()];
+        if (!meta) return nt;
+        return {
+          ...nt,
+          nodeType: meta.nodeType || nt.nodeType,
+          fields: nt.fields.length > 0 ? nt.fields : meta.fields,
+        };
+      });
+      return { networkTemplates: merged };
+    }),
+  saveNetworkTemplateMeta: (keyOrId, meta) =>
+    set((s) => ({
+      networkTemplateMeta: {
+        ...s.networkTemplateMeta,
+        [keyOrId]: meta,
+      },
+      networkTemplates: s.networkTemplates.map((nt) =>
+        nt.id === keyOrId || nt.name.toLowerCase() === keyOrId.toLowerCase()
+          ? {
+              ...nt,
+              nodeType: meta.nodeType || nt.nodeType,
+              fields: meta.fields,
+            }
+          : nt
+      ),
+    })),
+  addNetworkTemplateField: (tplId, field) =>
+    set((s) => {
+      const target = s.networkTemplates.find((t) => t.id === tplId);
+      const nextFields = target ? [...target.fields, field] : [field];
+      const nextMeta = { ...s.networkTemplateMeta };
+      nextMeta[tplId] = { nodeType: target?.nodeType, fields: nextFields };
+      if (target?.name) {
+        nextMeta[target.name.toLowerCase()] = { nodeType: target.nodeType, fields: nextFields };
+      }
+      return {
+        networkTemplateMeta: nextMeta,
+        networkTemplates: s.networkTemplates.map((t) =>
+          t.id === tplId ? { ...t, fields: nextFields } : t
+        ),
+      };
+    }),
+  deleteNetworkTemplateField: (tplId, fieldId) =>
+    set((s) => {
+      const target = s.networkTemplates.find((t) => t.id === tplId);
+      const nextFields = target ? target.fields.filter((f) => f.id !== fieldId) : [];
+      const nextMeta = { ...s.networkTemplateMeta };
+      nextMeta[tplId] = { nodeType: target?.nodeType, fields: nextFields };
+      if (target?.name) {
+        nextMeta[target.name.toLowerCase()] = { nodeType: target.nodeType, fields: nextFields };
+      }
+      return {
+        networkTemplateMeta: nextMeta,
+        networkTemplates: s.networkTemplates.map((t) =>
+          t.id === tplId ? { ...t, fields: nextFields } : t
+        ),
+      };
+    }),
+  setModuleTypes: (moduleTypes) =>
+    set((s) => ({
+      moduleTypes: moduleTypes.map((mt) => {
+        const meta =
+          s.moduleTypeMeta[mt.id] ||
+          s.moduleTypeMeta[mt.name.toLowerCase()] ||
+          s.moduleTypeMeta[mt.displayName.toLowerCase()];
+        if (!meta) return mt;
+        return {
+          ...mt,
+          name: meta.name || mt.name,
+          identifier: meta.identifier || mt.identifier,
+          description: meta.description || mt.description,
+        };
+      }),
+    })),
+  saveModuleTypeMeta: (keyOrId, meta) =>
+    set((s) => ({
+      moduleTypeMeta: {
+        ...s.moduleTypeMeta,
+        [keyOrId]: meta,
+      },
+      moduleTypes: s.moduleTypes.map((mt) =>
+        mt.id === keyOrId ||
+        mt.name.toLowerCase() === keyOrId.toLowerCase() ||
+        mt.displayName.toLowerCase() === keyOrId.toLowerCase()
+          ? {
+              ...mt,
+              name: meta.name || mt.name,
+              identifier: meta.identifier || mt.identifier,
+              description: meta.description || mt.description,
+            }
+          : mt
+      ),
+    })),
   setModuleTemplates: (moduleTemplates) => set({ moduleTemplates }),
   setDeviceTemplates: (deviceTemplates) => set({ deviceTemplates }),
   setNetworkingGateways: (networkingGateways) => set({ networkingGateways }),
+  setGatewayClaims: (gatewayClaims) => set({ gatewayClaims }),
   setModuleGroups: (moduleGroups) => set({ moduleGroups }),
   setDeviceEntities: (deviceEntities) => set({ deviceEntities }),
   setEmailGroups: (emailGroups) => set({ emailGroups }),

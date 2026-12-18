@@ -38,9 +38,11 @@ export function TemplatesWorkspace({
   const deviceTemplates = useIsmartStore((s) => s.deviceTemplates);
 
   const addNetworkTemplate = useIsmartStore((s) => s.addNetworkTemplate);
+  const saveNetworkTemplateMeta = useIsmartStore((s) => s.saveNetworkTemplateMeta);
   const deleteNetworkTemplate = useIsmartStore((s) => s.deleteNetworkTemplate);
   const cloneNetworkTemplate = useIsmartStore((s) => s.cloneNetworkTemplate);
   const addModuleType = useIsmartStore((s) => s.addModuleType);
+  const saveModuleTypeMeta = useIsmartStore((s) => s.saveModuleTypeMeta);
   const deleteModuleType = useIsmartStore((s) => s.deleteModuleType);
   const cloneModuleType = useIsmartStore((s) => s.cloneModuleType);
   const addModuleTemplate = useIsmartStore((s) => s.addModuleTemplate);
@@ -61,6 +63,7 @@ export function TemplatesWorkspace({
   const [importSubType, setImportSubType] = useState('Cluster');
   const [importFileName, setImportFileName] = useState('');
   const [importRowCount, setImportRowCount] = useState(0);
+  const [importCsvRows, setImportCsvRows] = useState<string[][]>([]);
 
   const q = search.trim().toLowerCase();
   const filteredNetwork = useMemo(
@@ -99,7 +102,10 @@ export function TemplatesWorkspace({
                 return;
               }
               try {
-                await createNetworkTemplateInBackend(payload);
+                const created = await createNetworkTemplateInBackend(payload);
+                const meta = { nodeType: payload.nodeType, fields: payload.fields };
+                if (created?.id) saveNetworkTemplateMeta(String(created.id), meta);
+                saveNetworkTemplateMeta(payload.name.toLowerCase(), meta);
                 if (onSyncBackend) await onSyncBackend();
                 addToast({
                   type: 'success',
@@ -143,7 +149,15 @@ export function TemplatesWorkspace({
                 return;
               }
               try {
-                await createModuleTypeInBackend(payload);
+                const created = await createModuleTypeInBackend(payload);
+                const meta = {
+                  name: payload.name.trim(),
+                  identifier: payload.identifier.trim(),
+                  description: payload.description.trim(),
+                };
+                if (created?.id) saveModuleTypeMeta(String(created.id), meta);
+                saveModuleTypeMeta(payload.name.trim().toLowerCase(), meta);
+                saveModuleTypeMeta(payload.displayName.trim().toLowerCase(), meta);
                 if (onSyncBackend) await onSyncBackend();
                 addToast({
                   type: 'success',
@@ -702,23 +716,58 @@ export function TemplatesWorkspace({
               type="button"
               className="btn btn-sm btn-sochiot-primary"
               disabled={!importName.trim() && !importFileName}
-              onClick={() => {
+              onClick={async () => {
                 const resolvedName =
                   importName.trim() ||
                   importFileName.replace(/\.(xlsx|csv|json)$/i, '') ||
                   'Imported_Template';
                 if (activeTab === 'NETWORK_TEMPLATE') {
-                  addNetworkTemplate({
-                    name: resolvedName,
-                    nodeType: importSubType || 'Cluster',
-                    fields: Array.from({ length: Math.max(1, importRowCount) }, (_, idx) => ({
-                      id: `imp-nf-${Date.now()}-${idx}`,
-                      displayName: `Imported Field ${idx + 1}`,
-                      fieldName: `field_${idx + 1}`,
-                      fieldType: 'Read',
-                      dataType: 'Integer',
-                    })),
-                  });
+                  const parsedFields =
+                    importCsvRows.length > 0
+                      ? importCsvRows.map((cols, idx) => ({
+                          id: `imp-nf-${Date.now()}-${idx}`,
+                          fieldName: (cols[0] || `field_${idx + 1}`).trim(),
+                          displayName: (cols[1] || cols[0] || `Imported Field ${idx + 1}`).trim(),
+                          fieldType: (cols[2]?.trim().toLowerCase() === 'write' ? 'Write' : 'Read') as
+                            | 'Read'
+                            | 'Write',
+                          dataType: (cols[3]?.trim() || 'Integer') as any,
+                          supportedValues: cols[4]?.trim() || '',
+                        }))
+                      : Array.from({ length: Math.max(1, importRowCount) }, (_, idx) => ({
+                          id: `imp-nf-${Date.now()}-${idx}`,
+                          displayName: `Imported Field ${idx + 1}`,
+                          fieldName: `field_${idx + 1}`,
+                          fieldType: 'Read' as const,
+                          dataType: 'Integer' as const,
+                        }));
+
+                  if (liveBackendEnabled && getStoredToken()) {
+                    try {
+                      const created = await createNetworkTemplateInBackend({
+                        name: resolvedName,
+                        nodeType: importSubType || 'Cluster',
+                        fields: parsedFields,
+                      });
+                      const meta = { nodeType: importSubType || 'Cluster', fields: parsedFields };
+                      if (created?.id) saveNetworkTemplateMeta(String(created.id), meta);
+                      saveNetworkTemplateMeta(resolvedName.toLowerCase(), meta);
+                      if (onSyncBackend) await onSyncBackend();
+                    } catch (err) {
+                      addToast({
+                        type: 'error',
+                        title: 'Import Failed',
+                        message: err instanceof Error ? err.message : 'Unable to save imported template.',
+                      });
+                      return;
+                    }
+                  } else {
+                    addNetworkTemplate({
+                      name: resolvedName,
+                      nodeType: importSubType || 'Cluster',
+                      fields: parsedFields,
+                    });
+                  }
                 } else if (activeTab === 'MODULE_TEMPLATE') {
                   addModuleTemplate({
                     name: resolvedName,
@@ -835,8 +884,11 @@ export function TemplatesWorkspace({
                   try {
                     const csv = await parseSpreadsheetFileToCsv(file);
                     const lines = csv.split(/\r?\n/).filter((l) => l.trim().length > 0);
-                    setImportRowCount(Math.max(1, lines.length - 1));
+                    const dataLines = lines.slice(1).map((l) => l.split(','));
+                    setImportCsvRows(dataLines);
+                    setImportRowCount(Math.max(1, dataLines.length));
                   } catch {
+                    setImportCsvRows([]);
                     setImportRowCount(1);
                   }
                 }}
