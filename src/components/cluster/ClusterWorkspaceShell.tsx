@@ -110,7 +110,7 @@ export function ClusterWorkspaceShell({
       Icon: Cpu,
     },
     {
-      label: 'Local Rules',
+      label: 'Rule Engine',
       href: `/clusters/${uuid}/rules`,
       active: pathname.endsWith('/rules'),
       Icon: Zap,

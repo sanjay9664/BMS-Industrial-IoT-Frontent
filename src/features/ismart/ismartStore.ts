@@ -100,7 +100,9 @@ export type TemplateDataType =
   | 'Integer'
   | 'Decimal'
   | 'Text Short'
-  | 'Text Long';
+  | 'Text Long'
+  | 'Single Select List'
+  | 'Multi Select List';
 
 export interface NetworkTemplateField {
   id: string;

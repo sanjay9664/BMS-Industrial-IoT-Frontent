@@ -270,7 +270,8 @@ describe('SochIoT UI Components & Schemas', () => {
         </MemoryRouter>
       </QueryClientProvider>
     );
-    await waitFor(() => expect(screen.getByText('High Chiller Load Shedding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Rule Engine' })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /Create Rule & Notification/i })).toBeInTheDocument();
     cleanup();
 
     const hwModels = await demoApiFetch<any[]>('/hardware-models');
@@ -342,15 +343,17 @@ describe('SochIoT UI Components & Schemas', () => {
     }
 
     render(
-      <MemoryRouter initialEntries={['/ismart/locations']}>
+      <MemoryRouter initialEntries={['/ismart/report-and-analytics']}>
         <AppSidebar />
       </MemoryRouter>
     );
     expect(screen.getByText('Device & Assets')).toBeInTheDocument();
-    expect(screen.getByText('iSmartAccess BMS')).toBeInTheDocument();
+    expect(screen.getByText('Report')).toBeInTheDocument();
+    expect(screen.queryByText('iSmartAccess BMS')).not.toBeInTheDocument();
     expect(screen.getByText('Location')).toBeInTheDocument();
     expect(screen.getByText('Devices & Modules')).toBeInTheDocument();
-    expect(screen.getByText('Rule Engine')).toBeInTheDocument();
+    expect(screen.queryByText('Device Templates')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rule Engine')).not.toBeInTheDocument();
     expect(screen.getByText('Report & Analytics')).toBeInTheDocument();
     expect(screen.queryByText('Access Control')).not.toBeInTheDocument();
     expect(screen.queryByText('System User')).not.toBeInTheDocument();

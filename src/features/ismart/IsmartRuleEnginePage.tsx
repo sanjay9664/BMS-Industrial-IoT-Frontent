@@ -33,7 +33,7 @@ import {
   NotificationSettingsModal,
 } from './rules/RuleModals';
 
-export default function IsmartRuleEnginePage() {
+export default function IsmartRuleEnginePage({ embedded = false }: { embedded?: boolean } = {}) {
   const locations = useIsmartStore((s) => s.locations);
   const moduleGroups = useIsmartStore((s) => s.moduleGroups);
   const deviceEntities = useIsmartStore((s) => s.deviceEntities);
@@ -113,15 +113,17 @@ export default function IsmartRuleEnginePage() {
   if (viewMode === 'DETAIL' && selectedRule) {
     return (
       <div>
-        <PageHeader
-          title="Rule Engine"
-          subtitle="Automated cross-device trigger conditions, command consequences & notifications"
-          breadcrumbs={[
-            { label: 'iSmartAccess BMS', href: '/ismart/locations' },
-            { label: 'Rule Engine' },
-            { label: selectedRule.name },
-          ]}
-        />
+        {!embedded && (
+          <PageHeader
+            title="Rule Engine"
+            subtitle="Automated cross-device trigger conditions, command consequences & notifications"
+            breadcrumbs={[
+              { label: 'iSmartAccess BMS', href: '/ismart/locations' },
+              { label: 'Rule Engine' },
+              { label: selectedRule.name },
+            ]}
+          />
+        )}
 
         <div className="sochiot-elevated-card">
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-3 mb-3 border-bottom">
@@ -197,15 +199,17 @@ export default function IsmartRuleEnginePage() {
   if (viewMode === 'CREATE') {
     return (
       <div>
-        <PageHeader
-          title="Rule Engine"
-          subtitle="Create automated trigger conditions, command consequences & push notifications"
-          breadcrumbs={[
-            { label: 'iSmartAccess BMS', href: '/ismart/locations' },
-            { label: 'Rule Engine' },
-            { label: 'Create Rule' },
-          ]}
-        />
+        {!embedded && (
+          <PageHeader
+            title="Rule Engine"
+            subtitle="Create automated trigger conditions, command consequences & push notifications"
+            breadcrumbs={[
+              { label: 'iSmartAccess BMS', href: '/ismart/locations' },
+              { label: 'Rule Engine' },
+              { label: 'Create Rule' },
+            ]}
+          />
+        )}
 
         <div className="sochiot-elevated-card">
           <div className="d-flex align-items-center gap-2 mb-3">
@@ -526,12 +530,34 @@ export default function IsmartRuleEnginePage() {
 
   return (
     <div>
-      <PageHeader
-        title="Rule Engine"
-        subtitle="Manage location-scoped automated trigger rules and email notification groups"
-        breadcrumbs={[{ label: 'iSmartAccess BMS', href: '/ismart/locations' }, { label: 'Rule Engine' }]}
-        actions={
-          liveBackendEnabled ? (
+      {!embedded ? (
+        <PageHeader
+          title="Rule Engine"
+          subtitle="Manage location-scoped automated trigger rules and email notification groups"
+          breadcrumbs={[{ label: 'iSmartAccess BMS', href: '/ismart/locations' }, { label: 'Rule Engine' }]}
+          actions={
+            liveBackendEnabled ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-sochiot-outline"
+                disabled={syncing}
+                onClick={() => void syncRules()}
+              >
+                <RefreshCw size={14} className={syncing ? 'spin' : ''} />
+                <span>{syncing ? 'Syncing...' : 'Sync Backend'}</span>
+              </button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h5 className="fw-bold mb-0">Rule Engine</h5>
+            <div className="text-muted small">
+              Manage location-scoped automated trigger rules and email notification groups
+            </div>
+          </div>
+          {liveBackendEnabled && (
             <button
               type="button"
               className="btn btn-sm btn-sochiot-outline"
@@ -541,9 +567,9 @@ export default function IsmartRuleEnginePage() {
               <RefreshCw size={14} className={syncing ? 'spin' : ''} />
               <span>{syncing ? 'Syncing...' : 'Sync Backend'}</span>
             </button>
-          ) : undefined
-        }
-      />
+          )}
+        </div>
+      )}
 
       {syncError && (
         <div className="alert alert-warning py-2 px-3 small mb-3 d-flex justify-content-between align-items-center">
