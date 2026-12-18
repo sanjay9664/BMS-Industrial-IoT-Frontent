@@ -6,13 +6,11 @@ import {
   AlertOctagon,
   AlertTriangle,
   BarChart3,
-  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   Cpu,
-  FileCode2,
   Info,
   Layers,
   LayoutDashboard,
@@ -28,7 +26,6 @@ import {
   UploadCloud,
   User,
   X,
-  Zap,
 } from 'lucide-react';
 import { LoginPage } from '@/features/auth/LoginPage';
 import {
@@ -50,16 +47,14 @@ import type { AuthUser, ClusterRecord } from '@/types/domain';
 const DEVICE_ASSET_ITEMS = [
   { label: 'Clusters', href: '/clusters', Icon: Server },
   { label: 'Hardware Models', href: '/hardware-models', Icon: Cpu },
-  { label: 'Device Templates', href: '/templates', Icon: FileCode2 },
+  { label: 'Devices & Modules', href: '/ismart/device-modules', Icon: Cpu },
+  { label: 'Location', href: '/ismart/locations', Icon: MapPin },
   { label: 'OTA Firmware', href: '/ota', Icon: UploadCloud },
   { label: 'Event Explorer', href: '/events', Icon: Activity },
   { label: 'MQTT Config', href: '/mqtt-config', Icon: Radio },
 ] as const;
 
-const ISMART_ACCESS_ITEMS = [
-  { label: 'Location', href: '/ismart/locations', Icon: MapPin },
-  { label: 'Devices & Modules', href: '/ismart/device-modules', Icon: Cpu },
-  { label: 'Rule Engine', href: '/ismart/rule-engine', Icon: Zap },
+const REPORT_MENU_ITEMS = [
   { label: 'Report & Analytics', href: '/ismart/report-and-analytics', Icon: BarChart3 },
 ] as const;
 
@@ -72,11 +67,11 @@ export function AppSidebar() {
   const isDeviceAssetRoute = DEVICE_ASSET_ITEMS.some(
     ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
   );
-  const isIsmartRoute = ISMART_ACCESS_ITEMS.some(
+  const isReportRoute = REPORT_MENU_ITEMS.some(
     ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
   );
   const [deviceAssetsOpen, setDeviceAssetsOpen] = useState(true);
-  const [ismartOpen, setIsmartOpen] = useState(isIsmartRoute);
+  const [reportOpen, setReportOpen] = useState(isReportRoute);
 
   return (
     <>
@@ -186,23 +181,23 @@ export function AppSidebar() {
           <div className="sochiot-nav-group mt-1">
             <button
               type="button"
-              aria-expanded={ismartOpen}
-              title={sidebarCollapsed ? 'iSmartAccess BMS' : undefined}
-              className={`sochiot-nav-link sochiot-nav-group-btn ${isIsmartRoute ? 'group-active' : ''}`}
-              onClick={() => setIsmartOpen((open) => !open)}
+              aria-expanded={reportOpen}
+              title={sidebarCollapsed ? 'Report' : undefined}
+              className={`sochiot-nav-link sochiot-nav-group-btn ${isReportRoute ? 'group-active' : ''}`}
+              onClick={() => setReportOpen((open) => !open)}
             >
               <span className="d-flex align-items-center gap-3 overflow-hidden">
-                <Building2 size={18} strokeWidth={isIsmartRoute ? 2.2 : 1.9} />
-                {!sidebarCollapsed && <span>iSmartAccess BMS</span>}
+                <BarChart3 size={18} strokeWidth={isReportRoute ? 2.2 : 1.9} />
+                {!sidebarCollapsed && <span>Report</span>}
               </span>
               {!sidebarCollapsed && (
-                ismartOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />
+                reportOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />
               )}
             </button>
 
-            {ismartOpen && (
+            {reportOpen && (
               <div className="sochiot-nav-submenu">
-                {ISMART_ACCESS_ITEMS.map(({ label, href, Icon }) => {
+                {REPORT_MENU_ITEMS.map(({ label, href, Icon }) => {
                   const active = pathname === href || pathname.startsWith(`${href}/`);
                   return (
                     <Link

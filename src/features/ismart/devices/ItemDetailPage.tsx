@@ -23,6 +23,8 @@ const DATA_TYPES: TemplateDataType[] = [
   'Decimal',
   'Text Short',
   'Text Long',
+  'Single Select List',
+  'Multi Select List',
 ];
 
 export function ItemDetailPage({
@@ -350,9 +352,15 @@ export function ItemDetailPage({
                 <select
                   className="form-select"
                   value={newNetField.dataType}
-                  onChange={(e) =>
-                    setNewNetField((f) => ({ ...f, dataType: e.target.value as TemplateDataType }))
-                  }
+                  onChange={(e) => {
+                    const nextDt = e.target.value as TemplateDataType;
+                    const supportsValues = nextDt === 'Integer' || nextDt === 'Decimal';
+                    setNewNetField((f) => ({
+                      ...f,
+                      dataType: nextDt,
+                      supportedValues: supportsValues ? f.supportedValues : '',
+                    }));
+                  }}
                 >
                   {DATA_TYPES.map((dt) => (
                     <option key={dt} value={dt}>
@@ -361,15 +369,17 @@ export function ItemDetailPage({
                   ))}
                 </select>
               </div>
-              <div className="col-12">
-                <label className="form-label fw-medium">Supported Values</label>
-                <input
-                  className="form-control"
-                  placeholder="e.g. 300|1200|2400|9600|19200 or ETHERNET|GSM|WIFI"
-                  value={newNetField.supportedValues}
-                  onChange={(e) => setNewNetField((f) => ({ ...f, supportedValues: e.target.value }))}
-                />
-              </div>
+              {(newNetField.dataType === 'Integer' || newNetField.dataType === 'Decimal') && (
+                <div className="col-12">
+                  <label className="form-label fw-medium">Supported Values</label>
+                  <input
+                    className="form-control"
+                    placeholder="e.g. 300|1200|2400|9600|19200"
+                    value={newNetField.supportedValues}
+                    onChange={(e) => setNewNetField((f) => ({ ...f, supportedValues: e.target.value }))}
+                  />
+                </div>
+              )}
             </div>
           </Modal>
         </>

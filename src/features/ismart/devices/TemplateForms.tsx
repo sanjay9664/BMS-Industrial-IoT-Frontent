@@ -19,6 +19,8 @@ const DATA_TYPES: TemplateDataType[] = [
   'Decimal',
   'Text Short',
   'Text Long',
+  'Single Select List',
+  'Multi Select List',
 ];
 
 const NETWORK_NODE_TYPES = ['Cluster', 'Gateway', 'Router', 'Controller'];
@@ -125,7 +127,14 @@ export function AddNetworkTemplateForm({
             <select
               className="form-select"
               value={f.dataType}
-              onChange={(e) => updateField(f.id, { dataType: e.target.value as TemplateDataType })}
+              onChange={(e) => {
+                const nextDt = e.target.value as TemplateDataType;
+                const supportsValues = nextDt === 'Integer' || nextDt === 'Decimal';
+                updateField(f.id, {
+                  dataType: nextDt,
+                  ...(supportsValues ? {} : { supportedValues: '' }),
+                });
+              }}
             >
               {DATA_TYPES.map((dt) => (
                 <option key={dt} value={dt}>
@@ -134,15 +143,17 @@ export function AddNetworkTemplateForm({
               ))}
             </select>
           </div>
-          <div className="col-md-2">
-            <label className="form-label small fw-medium">Supported Values</label>
-            <input
-              className="form-control"
-              placeholder="e.g. 9600|19200"
-              value={f.supportedValues || ''}
-              onChange={(e) => updateField(f.id, { supportedValues: e.target.value })}
-            />
-          </div>
+          {(f.dataType === 'Integer' || f.dataType === 'Decimal') && (
+            <div className="col-md-2">
+              <label className="form-label small fw-medium">Supported Values</label>
+              <input
+                className="form-control"
+                placeholder="e.g. 9600|19200"
+                value={f.supportedValues || ''}
+                onChange={(e) => updateField(f.id, { supportedValues: e.target.value })}
+              />
+            </div>
+          )}
           <div className="col-md-12 col-lg-1">
             {fields.length > 1 && (
               <button
