@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -15,7 +15,6 @@ import {
 import { apiFetch, isStandaloneMode, setStoredToken } from '@/lib/api';
 import { useUiStore } from '@/stores/uiStore';
 
-const REMEMBER_EMAIL_KEY = 'sochiot_remember_email';
 const DEMO_EMAIL = 'admin@sochiot.com';
 const DEMO_PASSWORD = 'SochIoT@2026!';
 
@@ -31,18 +30,6 @@ export function LoginPage() {
   const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    try {
-      const savedEmail = localStorage.getItem(REMEMBER_EMAIL_KEY);
-      if (savedEmail) {
-        setEmail(savedEmail);
-        setRememberMe(true);
-      }
-    } catch {
-      // ignore storage access issues
-    }
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,18 +50,8 @@ export function LoginPage() {
     try {
       const res = await apiFetch<{ token?: string; accessToken?: string; user: any }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email: trimmedEmail, password }),
+        body: JSON.stringify({ email: trimmedEmail, password, rememberMe }),
       });
-
-      try {
-        if (rememberMe) {
-          localStorage.setItem(REMEMBER_EMAIL_KEY, trimmedEmail);
-        } else {
-          localStorage.removeItem(REMEMBER_EMAIL_KEY);
-        }
-      } catch {
-        // ignore storage errors
-      }
 
       setStoredToken(res.accessToken || res.token || null);
       setUser(res.user);

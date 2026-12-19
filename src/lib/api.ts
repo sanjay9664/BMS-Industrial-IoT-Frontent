@@ -37,20 +37,60 @@ export function setStoredToken(token: string | null) {
   else localStorage.removeItem('sochiot_token');
 }
 
-export function getStoredRefreshToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('sochiot_refresh_token');
-}
+export const AUTH_REFRESH_INTERVAL_MS = 14_000;
 
-export function setStoredRefreshToken(token: string | null) {
-  if (typeof window === 'undefined') return;
-  if (token) localStorage.setItem('sochiot_refresh_token', token);
-  else localStorage.removeItem('sochiot_refresh_token');
+function clearAllCookies() {
+  if (typeof document === 'undefined' || !document.cookie) return;
+  try {
+    const expired = 'Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0';
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const pathParts = pathname.split('/').filter(Boolean);
+    const paths = new Set<string>(['/']);
+    let acc = '';
+    for (const part of pathParts) {
+      acc += `/${part}`;
+      paths.add(acc);
+    }
+
+    const domains = new Set<string>(['']);
+    if (hostname) {
+      domains.add(hostname);
+      domains.add(`.${hostname}`);
+      const hostParts = hostname.split('.');
+      if (hostParts.length > 2) {
+        domains.add(`.${hostParts.slice(-2).join('.')}`);
+      }
+    }
+
+    for (const entry of document.cookie.split(';')) {
+      const name = entry.split('=')[0]?.trim();
+      if (!name) continue;
+      for (const path of paths) {
+        for (const domain of domains) {
+          const domainAttr = domain ? `; domain=${domain}` : '';
+          document.cookie = `${name}=; ${expired}; path=${path}${domainAttr}`;
+        }
+      }
+    }
+  } catch {
+    // ignore cookie access errors
+  }
 }
 
 export function clearStoredSession() {
-  setStoredToken(null);
-  setStoredRefreshToken(null);
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.clear();
+  } catch {
+    setStoredToken(null);
+  }
+  try {
+    sessionStorage.clear();
+  } catch {
+    // ignore storage access errors
+  }
+  clearAllCookies();
 }
 
 export async function apiFetch<T = unknown>(

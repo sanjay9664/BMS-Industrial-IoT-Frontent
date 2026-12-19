@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,11 +30,13 @@ import {
 } from 'lucide-react';
 import { LoginPage } from '@/features/auth/LoginPage';
 import {
+  AUTH_REFRESH_INTERVAL_MS,
   apiFetch,
   clearStoredSession,
   getStoredToken,
   isStandaloneMode,
 } from '@/lib/api';
+import { forceLogout, refreshAuthSession } from '@/lib/liveBackendAdapter';
 import { useUiStore } from '@/stores/uiStore';
 import { useRealtimeWebSocket } from '@/hooks/useWebSocket';
 import {
@@ -338,10 +340,11 @@ export function AppHeader() {
               type="button"
               className="btn btn-sm btn-sochiot-outline py-1 px-2"
               onClick={async () => {
-                if (!isStandaloneMode() && getStoredToken()) {
-                  await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
+                if (!isStandaloneMode()) {
+                  await forceLogout();
+                } else {
+                  clearStoredSession();
                 }
-                clearStoredSession();
                 queryClient.clear();
                 setUser(null);
               }}
@@ -444,12 +447,19 @@ function GlobalPinMapDrawer() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const user = useUiStore((s) => s.user);
   const setUser = useUiStore((s) => s.setUser);
+  const queryClient = useQueryClient();
   const [checking, setChecking] = useState(true);
 
   useRealtimeWebSocket();
 
+  const handleStrictLogout = useCallback(() => {
+    clearStoredSession();
+    queryClient.clear();
+    setUser(null);
+  }, [queryClient, setUser]);
+
   useEffect(() => {
-    const onUnauth = () => setUser(null);
+    const onUnauth = () => handleStrictLogout();
     window.addEventListener('sochiot:unauthorized', onUnauth);
 
     const token = getStoredToken();
@@ -458,11 +468,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     } else {
       apiFetch<AuthUser>('/auth/me')
         .then((u) => setUser(u))
-        .catch(() => clearStoredSession())
+        .catch(() => handleStrictLogout())
         .finally(() => setChecking(false));
     }
     return () => window.removeEventListener('sochiot:unauthorized', onUnauth);
-  }, [setUser]);
+  }, [handleStrictLogout, setUser]);
+
+  useEffect(() => {
+    if (!user || isStandaloneMode()) return;
+
+    const intervalId = window.setInterval(() => {
+      void refreshAuthSession().then((result) => {
+        if (!result.ok && result.reason === 'unauthorized') {
+          void forceLogout();
+        }
+      });
+    }, AUTH_REFRESH_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [user]);
 
   if (checking) {
     return (

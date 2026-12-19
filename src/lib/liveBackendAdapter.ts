@@ -13,9 +13,7 @@ import {
   ApiError,
   clearStoredSession,
   getApiBaseUrl,
-  getStoredRefreshToken,
   getStoredToken,
-  setStoredRefreshToken,
   setStoredToken,
 } from './api';
 
@@ -89,42 +87,82 @@ interface RawHttpResult<T = unknown> {
   details?: unknown;
 }
 
-let inflightRefresh: Promise<string | null> | null = null;
+export type AuthRefreshResult =
+  | { ok: true; accessToken: string }
+  | { ok: false; reason: 'unauthorized' | 'error'; status: number };
 
-async function attemptAccessTokenRefresh(): Promise<string | null> {
+let inflightRefresh: Promise<AuthRefreshResult> | null = null;
+let inflightLogout: Promise<void> | null = null;
+
+export async function refreshAuthSession(): Promise<AuthRefreshResult> {
   if (inflightRefresh) return inflightRefresh;
   const bmsBase = getApiBaseUrl();
-  const refreshToken = getStoredRefreshToken();
 
-  inflightRefresh = (async () => {
+  inflightRefresh = (async (): Promise<AuthRefreshResult> => {
     try {
       const res = await fetch(`${bmsBase}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+        body: JSON.stringify({}),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const reason = res.status === 401 || res.status === 403 ? 'unauthorized' : 'error';
+        return { ok: false, reason, status: res.status };
+      }
       const json = (await res.json().catch(() => ({}))) as {
-        data?: { accessToken?: string; token?: string; refreshToken?: string };
+        data?: { accessToken?: string; token?: string };
         accessToken?: string;
         token?: string;
-        refreshToken?: string;
       };
       const payload = json.data || json;
       const nextAccess = payload.accessToken || payload.token;
-      if (!nextAccess) return null;
+      if (!nextAccess) {
+        return { ok: false, reason: 'unauthorized', status: res.status };
+      }
       setStoredToken(nextAccess);
-      if (payload.refreshToken) setStoredRefreshToken(payload.refreshToken);
-      return nextAccess;
+      return { ok: true, accessToken: nextAccess };
     } catch {
-      return null;
+      return { ok: false, reason: 'error', status: 0 };
     } finally {
       inflightRefresh = null;
     }
   })();
 
   return inflightRefresh;
+}
+
+export function forceLogout(): Promise<void> {
+  if (inflightLogout) return inflightLogout;
+
+  const bmsBase = getApiBaseUrl();
+  const accessToken = getStoredToken();
+
+  // Immediately wipe all client-accessible storage & cookies and notify UI.
+  clearStoredSession();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sochiot:unauthorized'));
+  }
+
+  // Best-effort server logout to revoke tokens and clear HttpOnly cookies.
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (accessToken) {
+    headers['Authorization'] = `Bearer ${accessToken}`;
+  }
+
+  inflightLogout = fetch(`${bmsBase}/auth/logout`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify({}),
+  })
+    .then(() => undefined)
+    .catch(() => undefined)
+    .finally(() => {
+      inflightLogout = null;
+    });
+
+  return inflightLogout;
 }
 
 export async function rawRequest<T = unknown>(
@@ -164,15 +202,19 @@ export async function rawRequest<T = unknown>(
     path.startsWith('/auth/logout');
 
   if (res.status === 401 && !isAuthEndpoint && !options._retriedAuth) {
-    const refreshed = await attemptAccessTokenRefresh();
-    if (refreshed) {
+    const refreshed = await refreshAuthSession();
+    if (refreshed.ok) {
       return rawRequest<T>(baseUrl, path, { ...options, _retriedAuth: true });
     }
   }
 
-  if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
-    clearStoredSession();
-    window.dispatchEvent(new CustomEvent('sochiot:unauthorized'));
+  if (
+    res.status === 401 &&
+    typeof window !== 'undefined' &&
+    !path.startsWith('/auth/login') &&
+    !path.startsWith('/auth/logout')
+  ) {
+    await forceLogout();
   }
 
   const contentType = res.headers.get('content-type') || '';
@@ -476,25 +518,22 @@ export async function liveBackendFetch<T = unknown>(
     const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
     const data = await strictRequest<Record<string, any>>(bmsBase, '/auth/login', {
       ...options,
-      body: JSON.stringify({ ...bodyObj, rememberMe: true }),
+      body: JSON.stringify({ ...bodyObj, rememberMe: bodyObj.rememberMe ?? true }),
     });
     const accessToken = data.accessToken || data.token;
     if (accessToken) setStoredToken(accessToken);
-    if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
     return {
       token: accessToken,
       accessToken,
-      refreshToken: data.refreshToken,
       user: normalizeUser(data.user || {}),
     } as unknown as T;
   }
 
   if (pathname === '/auth/logout' && method === 'POST') {
-    const refreshToken = getStoredRefreshToken();
     try {
       await rawRequest(bmsBase, '/auth/logout', {
         method: 'POST',
-        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+        body: JSON.stringify({}),
       });
     } finally {
       clearStoredSession();
