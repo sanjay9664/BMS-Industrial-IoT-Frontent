@@ -36,26 +36,9 @@ export function useRealtimeWebSocket() {
       return;
     }
 
-    // When connected to sochiot-bms-infrastructure (Nginx + Socket.IO), probe gateway health cleanly
+    // Socket.IO is not a raw WebSocket; skip /nginx-health polling and raw WS reconnect loops
     if (WS_URL.includes('/socket.io')) {
-      let active = true;
-      const probeGateway = async () => {
-        if (!active) return;
-        try {
-          const res = await fetch('/nginx-health');
-          if (!active) return;
-          setWsConnected(res.ok);
-          if (res.ok) setLastWsEventAt(new Date().toISOString());
-        } catch {
-          if (active) setWsConnected(false);
-        }
-      };
-      probeGateway();
-      const timer = setInterval(probeGateway, 15000);
-      return () => {
-        active = false;
-        clearInterval(timer);
-      };
+      return;
     }
 
     let active = true;
