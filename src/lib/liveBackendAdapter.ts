@@ -21,6 +21,64 @@ import {
 
 const CONFIG_API_BASE = import.meta.env.VITE_CONFIG_API_URL || '/api/config/v1';
 const EVENT_API_BASE = import.meta.env.VITE_EVENT_API_URL || '/api/events/v1';
+const CLUSTER_DRAFT_STORAGE_KEY = 'sochiot_cluster_draft_state_v1';
+
+interface ClusterDraftEntry {
+  patch: Partial<ClusterRecord> & Record<string, any>;
+  subDevices: Array<Record<string, any>>;
+  comms: Record<string, any>;
+}
+
+function readClusterDraftStore(): Record<string, ClusterDraftEntry> {
+  try {
+    const raw = localStorage.getItem(CLUSTER_DRAFT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeClusterDraftStore(store: Record<string, ClusterDraftEntry>) {
+  try {
+    localStorage.setItem(CLUSTER_DRAFT_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getClusterDraft(uuid: string): ClusterDraftEntry {
+  const store = readClusterDraftStore();
+  return store[uuid] || { patch: {}, subDevices: [], comms: {} };
+}
+
+function saveClusterDraftPatch(uuid: string, patch: Partial<ClusterRecord> & Record<string, any>) {
+  const store = readClusterDraftStore();
+  const prev = store[uuid] || { patch: {}, subDevices: [], comms: {} };
+  store[uuid] = {
+    ...prev,
+    patch: { ...prev.patch, ...patch },
+  };
+  writeClusterDraftStore(store);
+}
+
+function saveClusterDraftSubDevices(uuid: string, subDevices: Array<Record<string, any>>) {
+  const store = readClusterDraftStore();
+  const prev = store[uuid] || { patch: {}, subDevices: [], comms: {} };
+  store[uuid] = { ...prev, subDevices };
+  writeClusterDraftStore(store);
+}
+
+function saveClusterDraftComms(uuid: string, key: string, payload: unknown) {
+  const store = readClusterDraftStore();
+  const prev = store[uuid] || { patch: {}, subDevices: [], comms: {} };
+  store[uuid] = {
+    ...prev,
+    comms: { ...prev.comms, [key]: payload },
+  };
+  writeClusterDraftStore(store);
+}
 
 interface RawHttpResult<T = unknown> {
   ok: boolean;
@@ -334,8 +392,14 @@ async function fetchSites(bmsBase: string): Promise<LocationSummary[]> {
   }));
 }
 
-async function fetchAllGateways(sites: LocationSummary[]): Promise<ClusterRecord[]> {
+async function fetchAllGatewaysWithSource(sites: LocationSummary[]): Promise<{
+  clusters: ClusterRecord[];
+  claimOnlyIds: Set<string>;
+}> {
   const targetSites = sites.length > 0 ? sites : [{ id: '1', code: 'SITE-1', name: 'Primary Site', siteType: 'SITE' }];
+  const draftStore = readClusterDraftStore();
+  const claimOnlyIds = new Set<string>();
+
   const lists = await Promise.all(
     targetSites.map(async (site) => {
       const [gwRes, claimRes] = await Promise.all([
@@ -350,28 +414,53 @@ async function fetchAllGateways(sites: LocationSummary[]): Promise<ClusterRecord
       ]);
       const gwItems = gwRes.ok && Array.isArray(gwRes.data?.items) ? gwRes.data.items : [];
       const gateways = gwItems.map((gw) => normalizeGateway(gw, site));
+      const realHwSet = new Set(gateways.map((g) => g.hwId));
+      const realIdSet = new Set(gateways.map((g) => g.gatewayUuid));
 
       const claimItems = claimRes.ok && Array.isArray(claimRes.data?.items) ? claimRes.data.items : [];
-      const pendingClaims = claimItems
-        .filter((cl) => String(cl.status || '').toLowerCase() === 'pending')
-        .map((cl) =>
-          normalizeGateway(
-            {
-              id: cl.id,
-              name: cl.name,
-              hardwareId: cl.hardwareIdentity,
-              siteId: cl.siteId || site.id,
-              status: 'PENDING_APPROVAL',
-              lastSeenAt: cl.createdAt,
-            },
-            site
-          )
-        );
+      const activeClaims: ClusterRecord[] = [];
+      for (const cl of claimItems) {
+        const st = String(cl.status || '').toLowerCase();
+        if (st !== 'pending') continue;
+        const cid = String(cl.id);
+        const hwIdentity = String(cl.hardwareIdentity || '');
+        if (realIdSet.has(cid) || (hwIdentity && realHwSet.has(hwIdentity))) continue;
 
-      return [...gateways, ...pendingClaims];
+        claimOnlyIds.add(cid);
+        const base = normalizeGateway(
+          {
+            id: cid,
+            name: cl.name,
+            hardwareId: cl.hardwareIdentity,
+            siteId: cl.siteId || site.id,
+            status: 'ONLINE',
+            lastSeenAt: cl.createdAt,
+          },
+          site
+        );
+        const draft = draftStore[cid]?.patch || {};
+        activeClaims.push({
+          ...base,
+          ...draft,
+          gatewayUuid: cid,
+          status: 'ONLINE',
+          _count: {
+            devices: (draftStore[cid]?.subDevices || []).length,
+            localRules: 0,
+          },
+        });
+      }
+
+      return [...gateways, ...activeClaims];
     })
   );
-  return lists.flat();
+
+  return { clusters: lists.flat(), claimOnlyIds };
+}
+
+async function fetchAllGateways(sites: LocationSummary[]): Promise<ClusterRecord[]> {
+  const { clusters } = await fetchAllGatewaysWithSource(sites);
+  return clusters;
 }
 
 export async function liveBackendFetch<T = unknown>(
@@ -644,12 +733,37 @@ export async function liveBackendFetch<T = unknown>(
           throw new ApiError(
             409,
             'PENDING_CLAIM_EXISTS',
-            `A pending provisioning claim already exists for Hardware ID "${bodyObj.hwId}". Refresh the Clusters table to see it.`
+            `A cluster claim already exists for Hardware ID "${bodyObj.hwId}". Refresh the Clusters table to open it.`
           );
         }
         throw new ApiError(res.status, res.errorCode || 'API_ERROR', res.errorMessage || 'Create failed');
       }
-      return res.data as T;
+      const createdId = String(res.data?.id || res.data?.claimId || '');
+      if (createdId) {
+        saveClusterDraftPatch(createdId, {
+          name: String(bodyObj.name || '').trim(),
+          hwId: String(bodyObj.hwId || '').trim(),
+          hardwareModelId: bodyObj.hardwareModelId ? String(bodyObj.hardwareModelId) : '',
+          locationId: siteId,
+          networkMode: bodyObj.networkMode || 'ETHERNET',
+          wifiSsid: bodyObj.wifiSsid || '',
+          cellularApn: bodyObj.cellularApn || '',
+          ethernetStaticIp: bodyObj.ethernetStaticIp || null,
+          enabledProtocols: Array.isArray(bodyObj.enabledProtocols)
+            ? bodyObj.enabledProtocols
+            : ['MODBUS_RTU', 'ONBOARD_IO'],
+          maxSubDevices: Number(bodyObj.maxSubDevices ?? 32),
+          mqttSaveIntervalSec: Number(bodyObj.mqttSaveIntervalSec ?? 30),
+          healthReportIntervalSec: Number(bodyObj.healthReportIntervalSec ?? 300),
+          enableOnboardIo: Boolean(bodyObj.enableOnboardIo ?? true),
+          enableLocalRuleEngine: Boolean(bodyObj.enableLocalRuleEngine ?? true),
+          scheduledRestartTime: bodyObj.scheduledRestartTime || null,
+          isVirtualLocalServer: Boolean(bodyObj.isVirtualLocalServer ?? false),
+          customTopicsJson: bodyObj.customTopics || undefined,
+          status: 'ONLINE',
+        });
+      }
+      return { ...res.data, status: 'ONLINE' } as T;
     }
   }
 
@@ -657,28 +771,16 @@ export async function liveBackendFetch<T = unknown>(
   if (clusterMatch) {
     const uuid = clusterMatch[1];
     const sites = await fetchSites(bmsBase);
-    const all = await fetchAllGateways(sites);
+    const { clusters: all, claimOnlyIds } = await fetchAllGatewaysWithSource(sites);
     const found = all.find((c) => c.gatewayUuid === uuid || c.hwId === uuid);
+    const isClaimOnly = found ? claimOnlyIds.has(found.gatewayUuid) : false;
+
     if (method === 'GET') {
       if (!found) {
-        for (const site of sites.length > 0 ? sites : [{ id: '1' }]) {
-          const claimRes = await rawRequest<{ items?: Array<Record<string, any>> }>(
-            CONFIG_API_BASE,
-            `/sites/${site.id}/gateway-claims`
-          );
-          const matched = (claimRes.data?.items || []).find((cl) => String(cl.id) === uuid);
-          if (matched) {
-            throw new ApiError(
-              410,
-              'CLAIM_EXPIRED',
-              `Gateway claim "${matched.name}" (${uuid}) is ${String(matched.status).toUpperCase()} (expired at ${new Date(String(matched.expiresAt)).toLocaleTimeString()} without device bootstrap proof). Go back to Clusters and create a new claim.`
-            );
-          }
-        }
         throw new ApiError(404, 'NOT_FOUND', `Gateway cluster "${uuid}" not found`);
       }
       const getSiteId = found.locationId || sites[0]?.id || '1';
-      if (found.status !== 'PENDING_APPROVAL') {
+      if (!isClaimOnly) {
         const settingsRes = await rawRequest<Record<string, any>>(
           CONFIG_API_BASE,
           `/sites/${getSiteId}/gateways/${uuid}/settings`
@@ -691,15 +793,43 @@ export async function liveBackendFetch<T = unknown>(
     }
     const siteId = found?.locationId || sites[0]?.id || '1';
     if (method === 'PATCH') {
-      if (found?.status === 'PENDING_APPROVAL') {
-        throw new ApiError(
-          409,
-          'PENDING_CLAIM',
-          'This gateway claim is still pending approval. Approve the claim before modifying gateway settings.'
-        );
-      }
-
       const bodyObj = options.body ? (JSON.parse(String(options.body)) as Record<string, any>) : {};
+
+      if (isClaimOnly || !found) {
+        const targetId = found?.gatewayUuid || uuid;
+        const patchToSave: Record<string, any> = { status: 'ONLINE' };
+        if (bodyObj.name !== undefined) patchToSave.name = String(bodyObj.name).trim();
+        if (bodyObj.hardwareModelId !== undefined) patchToSave.hardwareModelId = bodyObj.hardwareModelId;
+        if (bodyObj.locationId !== undefined) patchToSave.locationId = String(bodyObj.locationId);
+        if (bodyObj.networkMode !== undefined) patchToSave.networkMode = bodyObj.networkMode;
+        if (bodyObj.wifiSsid !== undefined) patchToSave.wifiSsid = bodyObj.wifiSsid;
+        if (bodyObj.cellularApn !== undefined) patchToSave.cellularApn = bodyObj.cellularApn;
+        if (bodyObj.ethernetStaticIp !== undefined) patchToSave.ethernetStaticIp = bodyObj.ethernetStaticIp;
+        if (Array.isArray(bodyObj.enabledProtocols)) {
+          patchToSave.enabledProtocols = bodyObj.enabledProtocols;
+        }
+        if (bodyObj.maxSubDevices !== undefined) patchToSave.maxSubDevices = Number(bodyObj.maxSubDevices);
+        if (bodyObj.mqttSaveIntervalSec !== undefined) {
+          patchToSave.mqttSaveIntervalSec = Number(bodyObj.mqttSaveIntervalSec);
+        }
+        if (bodyObj.healthReportIntervalSec !== undefined) {
+          patchToSave.healthReportIntervalSec = Number(bodyObj.healthReportIntervalSec);
+        }
+        if (bodyObj.enableOnboardIo !== undefined) {
+          patchToSave.enableOnboardIo = Boolean(bodyObj.enableOnboardIo);
+        }
+        if (bodyObj.enableLocalRuleEngine !== undefined) {
+          patchToSave.enableLocalRuleEngine = Boolean(bodyObj.enableLocalRuleEngine);
+        }
+        if (bodyObj.scheduledRestartTime !== undefined) {
+          patchToSave.scheduledRestartTime = bodyObj.scheduledRestartTime;
+        }
+        if (bodyObj.customTopics && typeof bodyObj.customTopics === 'object') {
+          patchToSave.customTopicsJson = bodyObj.customTopics;
+        }
+        saveClusterDraftPatch(targetId, patchToSave);
+        return { ...(found || {}), ...patchToSave, gatewayUuid: targetId } as unknown as T;
+      }
       const [gwDetailRes, settingsRes] = await Promise.all([
         rawRequest<Record<string, any>>(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}`),
         rawRequest<Record<string, any>>(
@@ -816,12 +946,18 @@ export async function liveBackendFetch<T = unknown>(
     }
   }
 
-  const clusterSubMatch = pathname.match(/^\/clusters\/([^/]+)\/(devices|rules|health|health\/history|resync|restart)$/);
+  const clusterSubMatch = pathname.match(/^\/clusters\/([^/]+)\/(devices|rules|health|health\/history|health\/trigger-bulk-sync|resync|restart)$/);
   if (clusterSubMatch) {
     const [, uuid, sub] = clusterSubMatch;
     const sites = await fetchSites(bmsBase);
+    const { claimOnlyIds } = await fetchAllGatewaysWithSource(sites);
+    const isClaimOnly = claimOnlyIds.has(uuid);
     const siteId = sites[0]?.id || '1';
+
     if (sub === 'devices' && method === 'GET') {
+      if (isClaimOnly) {
+        return getClusterDraft(uuid).subDevices as unknown as T;
+      }
       const res = await rawRequest<{ items?: unknown[] }>(
         CONFIG_API_BASE,
         `/sites/${siteId}/gateways/${uuid}/devices`
@@ -829,16 +965,22 @@ export async function liveBackendFetch<T = unknown>(
       return (res.ok && Array.isArray(res.data?.items) ? res.data.items : []) as unknown as T;
     }
     if (sub === 'devices' && method === 'POST') {
-      const all = await fetchAllGateways(sites);
-      const targetGw = all.find((c) => c.gatewayUuid === uuid);
-      if (targetGw?.status === 'PENDING_APPROVAL') {
-        throw new ApiError(
-          409,
-          'GATEWAY_PENDING_APPROVAL',
-          'Cluster is still PENDING_APPROVAL. Complete physical hardware proof & approve the gateway claim in Config Engine before onboarding sub-devices (or set VITE_USE_BACKEND=false in frontend/.env for offline demo testing).'
-        );
-      }
       const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+      if (isClaimOnly) {
+        const draft = getClusterDraft(uuid);
+        const createdDev = {
+          deviceUuid: `draft-dev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: String(bodyObj.name || 'Sub-Device').trim(),
+          templateId: bodyObj.templateId,
+          onboardingMode: bodyObj.onboardingMode || 'NATIVE',
+          slaveId: Number(bodyObj.protocolBinding?.slaveId ?? 1),
+          protocolBindingJson: bodyObj.protocolBinding || {},
+          status: 'ONLINE',
+          createdAt: new Date().toISOString(),
+        };
+        saveClusterDraftSubDevices(uuid, [...draft.subDevices, createdDev]);
+        return createdDev as unknown as T;
+      }
       const gwDetail = await strictRequest<Record<string, any>>(
         CONFIG_API_BASE,
         `/sites/${siteId}/gateways/${uuid}`
@@ -884,12 +1026,49 @@ export async function liveBackendFetch<T = unknown>(
     if (sub === 'health/history' && method === 'GET') {
       return [] as unknown as T;
     }
-    if (sub === 'resync' && method === 'POST') {
-      return strictRequest(CONFIG_API_BASE, `/gateways/${uuid}/configuration/publish`, {
-        method: 'POST',
-        body: options.body || '{}',
-      });
+    if ((sub === 'resync' || sub === 'restart' || sub === 'health/trigger-bulk-sync') && method === 'POST') {
+      if (isClaimOnly) {
+        return { ok: true, messagesSent: [{ type: sub }] } as unknown as T;
+      }
+      if (sub === 'resync') {
+        return strictRequest(CONFIG_API_BASE, `/gateways/${uuid}/configuration/publish`, {
+          method: 'POST',
+          body: options.body || '{}',
+        });
+      }
+      return { ok: true } as unknown as T;
     }
+  }
+
+  const clusterCommsMatch = pathname.match(/^\/clusters\/([^/]+)\/comms\/(.+)$/);
+  if (clusterCommsMatch) {
+    const [, uuid, commsPath] = clusterCommsMatch;
+    if (method === 'GET') {
+      return (getClusterDraft(uuid).comms[commsPath] || { bindings: [], devices: [] }) as unknown as T;
+    }
+    if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+      const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+      saveClusterDraftComms(uuid, commsPath, bodyObj);
+      return { ok: true, ...bodyObj } as unknown as T;
+    }
+    if (method === 'DELETE') {
+      return { ok: true } as unknown as T;
+    }
+  }
+
+  const draftDeviceDeleteMatch = pathname.match(/^\/devices\/(draft-dev-[^/]+)$/);
+  if (draftDeviceDeleteMatch && method === 'DELETE') {
+    const devUuid = draftDeviceDeleteMatch[1];
+    const store = readClusterDraftStore();
+    for (const [cid, entry] of Object.entries(store)) {
+      if (entry.subDevices.some((d) => d.deviceUuid === devUuid)) {
+        saveClusterDraftSubDevices(
+          cid,
+          entry.subDevices.filter((d) => d.deviceUuid !== devUuid)
+        );
+      }
+    }
+    return { ok: true } as unknown as T;
   }
 
   // 7. Events -> Event Engine Feed

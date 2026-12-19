@@ -4,6 +4,7 @@ import { LoadingSkeleton } from '@/components/common/Primitives';
 import { NotFoundPage } from '@/components/layout/NotFoundPage';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const UserManagementPage = lazy(() => import('@/features/users/UserManagementPage'));
 const ClustersPage = lazy(() => import('@/features/clusters/ClustersPage'));
 const ClusterSettingsPage = lazy(() => import('@/features/clusters/ClusterSettingsPage'));
 const ModbusRtuPage = lazy(() => import('@/features/clusters/comms/ModbusRtuPage'));
@@ -46,6 +47,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/users" element={<UserManagementPage />} />
         <Route path="/clusters" element={<ClustersPage />} />
         <Route path="/clusters/:uuid" element={<ClusterDefaultRedirect />} />
         <Route path="/clusters/:uuid/settings" element={<ClusterSettingsPage />} />
