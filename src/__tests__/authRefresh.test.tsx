@@ -9,11 +9,11 @@ import {
   getStoredToken,
   setStoredToken,
 } from '@/lib/api';
-import { forceLogout, refreshAuthSession } from '@/lib/liveBackendAdapter';
+import { forceLogout, rawRequest, refreshAuthSession } from '@/lib/liveBackendAdapter';
 import { AppShell } from '@/components/layout/AppShell';
 import { useUiStore } from '@/stores/uiStore';
 
-describe('Auth 14s refresh and strict logout', () => {
+describe('Auth 14m refresh and strict logout', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
@@ -28,8 +28,8 @@ describe('Auth 14s refresh and strict logout', () => {
     vi.restoreAllMocks();
   });
 
-  it('uses a 14-second refresh interval', () => {
-    expect(AUTH_REFRESH_INTERVAL_MS).toBe(14_000);
+  it('uses a 14-minute refresh interval', () => {
+    expect(AUTH_REFRESH_INTERVAL_MS).toBe(14 * 60 * 1000);
   });
 
   it('clearStoredSession clears localStorage, sessionStorage, and accessible cookies', () => {
@@ -111,7 +111,7 @@ describe('Auth 14s refresh and strict logout', () => {
     );
   });
 
-  it('AppShell refreshes every 14s when authenticated in live mode and logs out strictly on 401', async () => {
+  it('AppShell refreshes every 14m when authenticated in live mode and logs out strictly on 401', async () => {
     vi.useFakeTimers();
     const apiModule = await import('@/lib/api');
     vi.spyOn(apiModule, 'isStandaloneMode').mockReturnValue(false);
@@ -174,22 +174,44 @@ describe('Auth 14s refresh and strict logout', () => {
     });
     expect(useUiStore.getState().user?.email).toBe('admin@sochiot.com');
 
-    // First 14s tick -> refreshes token
+    // First 14m tick -> refreshes token
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(14_000);
+      await vi.advanceTimersByTimeAsync(14 * 60 * 1000);
     });
     expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/refresh')).length).toBe(1);
     expect(getStoredToken()).toBe('acc-2');
     expect(useUiStore.getState().user?.email).toBe('admin@sochiot.com');
 
-    // Second 14s tick -> 401 -> strict logout & wipe cookies/storage/query cache
+    // Second 14m tick -> 401 -> strict logout & wipe cookies/storage/query cache
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(14_000);
+      await vi.advanceTimersByTimeAsync(14 * 60 * 1000);
     });
     expect(useUiStore.getState().user).toBeNull();
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
     expect(document.cookie).toBe('');
     expect(queryClient.getQueryData(['clusters'])).toBeUndefined();
+  });
+
+  it('rawRequest logs out immediately on 401 and calls /auth/logout without refreshing', async () => {
+    setStoredToken('acc-expired');
+    const onUnauth = vi.fn();
+    window.addEventListener('sochiot:unauthorized', onUnauth);
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/clusters')) {
+        return new Response('{}', { status: 401 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    await rawRequest('/api/v1', '/clusters');
+
+    window.removeEventListener('sochiot:unauthorized', onUnauth);
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(urls).toEqual(['/api/v1/clusters', '/api/v1/auth/logout']);
+    expect(onUnauth).toHaveBeenCalledTimes(1);
+    expect(localStorage.length).toBe(0);
   });
 });

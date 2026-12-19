@@ -37,7 +37,7 @@ export function setStoredToken(token: string | null) {
   else localStorage.removeItem('sochiot_token');
 }
 
-export const AUTH_REFRESH_INTERVAL_MS = 14_000;
+export const AUTH_REFRESH_INTERVAL_MS = 14 * 60 * 1000;
 
 function clearAllCookies() {
   if (typeof document === 'undefined' || !document.cookie) return;

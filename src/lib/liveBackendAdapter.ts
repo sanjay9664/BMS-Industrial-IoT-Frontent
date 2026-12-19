@@ -168,7 +168,7 @@ export function forceLogout(): Promise<void> {
 export async function rawRequest<T = unknown>(
   baseUrl: string,
   path: string,
-  options: RequestInit & { isMultipart?: boolean; _retriedAuth?: boolean } = {}
+  options: RequestInit & { isMultipart?: boolean } = {}
 ): Promise<RawHttpResult<T>> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
@@ -194,18 +194,6 @@ export async function rawRequest<T = unknown>(
       'BACKEND_UNREACHABLE',
       `Cannot reach SochIoT Backend API (${baseUrl}). Ensure Docker services are running on port 8080.`
     );
-  }
-
-  const isAuthEndpoint =
-    path.startsWith('/auth/login') ||
-    path.startsWith('/auth/refresh') ||
-    path.startsWith('/auth/logout');
-
-  if (res.status === 401 && !isAuthEndpoint && !options._retriedAuth) {
-    const refreshed = await refreshAuthSession();
-    if (refreshed.ok) {
-      return rawRequest<T>(baseUrl, path, { ...options, _retriedAuth: true });
-    }
   }
 
   if (
