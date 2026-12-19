@@ -39,6 +39,8 @@ import IsmartDevicesModulesPage from '@/features/ismart/IsmartDevicesModulesPage
 import IsmartRuleEnginePage from '@/features/ismart/IsmartRuleEnginePage';
 import IsmartReportsPage from '@/features/ismart/IsmartReportsPage';
 import { useIsmartStore } from '@/features/ismart/ismartStore';
+import UserManagementPage from '@/features/users/UserManagementPage';
+import { extractRolePermissionCodes } from '@/features/users/userApi';
 
 describe('SochIoT UI Components & Schemas', () => {
   it('renders StatCard, StatusBadge, and NotFoundPage accurately', () => {
@@ -347,6 +349,8 @@ describe('SochIoT UI Components & Schemas', () => {
         <AppSidebar />
       </MemoryRouter>
     );
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('User Management')).toBeInTheDocument();
     expect(screen.getByText('Device & Assets')).toBeInTheDocument();
     expect(screen.getByText('Report')).toBeInTheDocument();
     expect(screen.queryByText('iSmartAccess BMS')).not.toBeInTheDocument();
@@ -610,6 +614,49 @@ describe('SochIoT UI Components & Schemas', () => {
       expect(mods[0].moduleName).toBe('READ_VOLTAGE');
       expect(mods[1].moduleName).toBe('WRITE');
     });
+    cleanup();
+  });
+
+  it('renders UserManagementPage cleanly and supports creating users and switching to Roles tab', async () => {
+    localStorage.removeItem('sochiot_demo_users_v1');
+    localStorage.removeItem('sochiot_demo_roles_v1');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/users']}>
+          <UserManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Platform Admin')).toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'User Management' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Add User/i }));
+    expect(screen.getByText('Create New User')).toBeInTheDocument();
+    const pwdToggle = screen.getByRole('button', { name: /Show password/i });
+    fireEvent.click(pwdToggle);
+    expect(screen.getByRole('button', { name: /Hide password/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Rajesh Padhi/i), {
+      target: { value: 'Neha Sharma' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/rajesh@sochiot.com/i), {
+      target: { value: 'neha@sochiot.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Create User/i }));
+    await waitFor(() => expect(screen.getByText('Neha Sharma')).toBeInTheDocument());
+
+    expect(
+      extractRolePermissionCodes({
+        id: 'r-str-1',
+        name: 'String Perm Role',
+        isPredefined: true,
+        permissions: ['user:read', 'site:read'],
+      })
+    ).toEqual(['user:read', 'site:read']);
+    fireEvent.click(screen.getByRole('tab', { name: /Roles & Permissions/i }));
+    await waitFor(() => expect(screen.getByText('Site Administrator')).toBeInTheDocument());
     cleanup();
   });
 });

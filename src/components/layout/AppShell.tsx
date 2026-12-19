@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   UploadCloud,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -138,6 +139,16 @@ export function AppSidebar() {
           >
             <LayoutDashboard size={18} strokeWidth={pathname === '/dashboard' ? 2.2 : 1.9} />
             {!sidebarCollapsed && <span>Dashboard</span>}
+          </Link>
+
+          <Link
+            to="/users"
+            title={sidebarCollapsed ? 'User Management' : undefined}
+            className={`sochiot-nav-link ${pathname === '/users' || pathname.startsWith('/users/') ? 'active' : ''}`}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Users size={18} strokeWidth={pathname === '/users' ? 2.2 : 1.9} />
+            {!sidebarCollapsed && <span>User Management</span>}
           </Link>
 
           <div className="sochiot-nav-group">
