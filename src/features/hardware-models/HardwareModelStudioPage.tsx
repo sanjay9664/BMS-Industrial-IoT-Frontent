@@ -515,11 +515,21 @@ export default function HardwareModelStudioPage() {
               value={mcuFamily}
               onChange={(e) => handleMcuFamilyChange(e.target.value as McuFamily)}
             >
-              {MCU_FAMILIES.map((fam) => (
-                <option key={fam} value={fam}>
-                  {MCU_DEFINITIONS[fam]?.displayName || fam}
-                </option>
-              ))}
+              {MCU_FAMILIES.map((fam) => {
+                const def = MCU_DEFINITIONS[fam];
+                const unsupported = def?.supported === false;
+                return (
+                  <option
+                    key={fam}
+                    value={fam}
+                    disabled={unsupported}
+                    className={unsupported ? 'text-muted' : undefined}
+                  >
+                    {def?.displayName || fam}
+                    {unsupported ? ' (Unsupported)' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div className="col-12 col-md-3">

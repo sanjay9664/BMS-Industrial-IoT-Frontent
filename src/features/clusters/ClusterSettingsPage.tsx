@@ -77,6 +77,7 @@ export default function ClusterSettingsPage() {
         healthReportIntervalSec: cluster.healthReportIntervalSec,
         enableOnboardIo: cluster.enableOnboardIo,
         enableLocalRuleEngine: cluster.enableLocalRuleEngine,
+        ioPollIntervalMs: cluster.ioPollIntervalMs ?? 1000,
         scheduledRestartTime: cluster.scheduledRestartTime || '',
         mqttProfileId: DEFAULT_MQTT_PROFILE_ID,
         customTopics: {
@@ -432,7 +433,7 @@ export default function ClusterSettingsPage() {
           </div>
         </div>
 
-        <div className="d-flex flex-wrap gap-4 mb-3">
+        <div className="d-flex flex-wrap align-items-center gap-4 mb-3">
           <div className="form-check form-switch">
             <input
               className="form-check-input"
@@ -450,6 +451,20 @@ export default function ClusterSettingsPage() {
             />
             <label className="form-check-label">Enable On-Board & Expander I/O</label>
           </div>
+          {form.enableOnboardIo && (
+            <div className="d-flex align-items-center gap-2">
+              <label className="form-label mb-0 text-label-xs">IO Poll (ms)</label>
+              <input
+                type="number"
+                min={100}
+                max={60000}
+                className="form-control form-control-sm"
+                style={{ width: 100 }}
+                value={form.ioPollIntervalMs ?? 1000}
+                onChange={(e) => setForm({ ...form, ioPollIntervalMs: Number(e.target.value) })}
+              />
+            </div>
+          )}
           <div className="form-check form-switch">
             <input
               className="form-check-input"
@@ -460,6 +475,18 @@ export default function ClusterSettingsPage() {
             <label className="form-check-label">Enable Local Rule Engine</label>
           </div>
         </div>
+        {Array.isArray(cluster?.virtualDevices) && cluster.virtualDevices.length > 0 && (
+          <div className="d-flex flex-wrap gap-2 mb-3">
+            {cluster.virtualDevices.map((vd) => (
+              <span
+                key={vd.id}
+                className={`badge ${vd.enabled ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}`}
+              >
+                {vd.name} · moduleId: {vd.moduleId} · slot {vd.legacyVirtualId} ({vd.enabled ? 'ACTIVE' : 'DISABLED'})
+              </span>
+            ))}
+          </div>
+        )}
 
         <button
           type="button"

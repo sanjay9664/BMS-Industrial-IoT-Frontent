@@ -79,6 +79,7 @@ export const DEFAULT_LINUX_GATEWAY_CONFIG: LinuxGatewayConfig = {
 export interface McuDefinition {
   family: McuFamily;
   displayName: string;
+  supported?: boolean;
   hasPinMatrix?: boolean;
   totalPins: number;
   inputOnlyGpios: number[];
@@ -169,6 +170,7 @@ export const MCU_DEFINITIONS: Record<McuFamily, McuDefinition> = {
   'ESP32-C6': {
     family: 'ESP32-C6',
     displayName: 'ESP32-C6-WROOM (RISC-V)',
+    supported: false,
     totalPins: 32,
     inputOnlyGpios: [],
     strappingGpios: [4, 5, 8, 9, 15],
@@ -189,6 +191,7 @@ export const MCU_DEFINITIONS: Record<McuFamily, McuDefinition> = {
   'Linux-Based Industrial IoT Gateway': {
     family: 'Linux-Based Industrial IoT Gateway',
     displayName: 'Linux-Based Industrial IoT Gateway (OpenWrt)',
+    supported: false,
     hasPinMatrix: false,
     totalPins: 0,
     inputOnlyGpios: [],

@@ -334,11 +334,27 @@ function hydrateClusterSettings(
 
   return {
     ...cluster,
-    networkMode: typeof cf.networkMode === 'string' ? cf.networkMode : cluster.networkMode,
+    networkMode:
+      typeof net.networkType === 'string'
+        ? net.networkType === 'GSM'
+          ? 'CELLULAR'
+          : net.networkType
+        : typeof cf.networkMode === 'string'
+          ? cf.networkMode
+          : cluster.networkMode,
     wifiSsid: typeof net.wifiSsid === 'string' ? net.wifiSsid : cluster.wifiSsid,
-    cellularApn: typeof cf.cellularApn === 'string' ? cf.cellularApn : cluster.cellularApn,
+    cellularApn:
+      typeof net.cellularApn === 'string'
+        ? net.cellularApn
+        : typeof cf.cellularApn === 'string'
+          ? cf.cellularApn
+          : cluster.cellularApn,
     ethernetStaticIp:
-      typeof cf.ethernetStaticIp === 'string' ? cf.ethernetStaticIp : cluster.ethernetStaticIp,
+      typeof net.ethernetStaticIp === 'string'
+        ? net.ethernetStaticIp
+        : typeof cf.ethernetStaticIp === 'string'
+          ? cf.ethernetStaticIp
+          : cluster.ethernetStaticIp,
     enabledProtocols,
     maxSubDevices:
       typeof cf.maxSubDevices === 'number' ? cf.maxSubDevices : cluster.maxSubDevices,
@@ -351,11 +367,24 @@ function hydrateClusterSettings(
         ? cf.healthReportIntervalSec
         : cluster.healthReportIntervalSec,
     enableOnboardIo:
-      typeof cf.enableOnboardIo === 'boolean' ? cf.enableOnboardIo : cluster.enableOnboardIo,
+      typeof settings.enableOnboardIo === 'boolean'
+        ? settings.enableOnboardIo
+        : typeof cf.enableOnboardIo === 'boolean'
+          ? cf.enableOnboardIo
+          : cluster.enableOnboardIo,
     enableLocalRuleEngine:
-      typeof cf.enableLocalRuleEngine === 'boolean'
-        ? cf.enableLocalRuleEngine
-        : cluster.enableLocalRuleEngine,
+      typeof settings.enableLocalRuleEngine === 'boolean'
+        ? settings.enableLocalRuleEngine
+        : typeof cf.enableLocalRuleEngine === 'boolean'
+          ? cf.enableLocalRuleEngine
+          : cluster.enableLocalRuleEngine,
+    ioPollIntervalMs:
+      typeof settings.ioPollIntervalMs === 'number'
+        ? settings.ioPollIntervalMs
+        : cluster.ioPollIntervalMs,
+    virtualDevices: Array.isArray(settings.virtualDevices)
+      ? settings.virtualDevices
+      : cluster.virtualDevices,
     scheduledRestartTime:
       typeof cf.scheduledRestartTime === 'string'
         ? cf.scheduledRestartTime
@@ -689,7 +718,65 @@ export async function liveBackendFetch<T = unknown>(
     }
   }
 
-  // 5. Device Templates -> Config Engine Catalog
+  // 5. Global Tags, Module Types, Module Templates & Device Templates -> Config Engine Catalog
+  if (pathname === '/tags' && method === 'GET') {
+    const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
+      CONFIG_API_BASE,
+      `/tags${rawQuery ? `?${rawQuery}` : ''}`
+    );
+    return (res.items || []) as unknown as T;
+  }
+  if (pathname === '/tags' && method === 'POST') {
+    return strictRequest(CONFIG_API_BASE, '/tags', { method: 'POST', body: options.body || '{}' });
+  }
+  if (pathname === '/module-types') {
+    if (method === 'GET') {
+      const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        '/catalog/module-types'
+      );
+      return (res.items || []) as unknown as T;
+    }
+    if (method === 'POST') {
+      return strictRequest(CONFIG_API_BASE, '/catalog/module-types', {
+        method: 'POST',
+        body: options.body || '{}',
+      });
+    }
+  }
+  if (pathname === '/module-templates') {
+    if (method === 'GET') {
+      const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        '/catalog/module-templates'
+      );
+      return (res.items || []) as unknown as T;
+    }
+    if (method === 'POST') {
+      return strictRequest(CONFIG_API_BASE, '/catalog/module-templates', {
+        method: 'POST',
+        body: options.body || '{}',
+      });
+    }
+  }
+  const modTplRevMatch = pathname.match(/^\/module-templates\/([^/]+)\/revisions$/);
+  if (modTplRevMatch) {
+    const modTplId = modTplRevMatch[1];
+    if (method === 'GET') {
+      const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
+        CONFIG_API_BASE,
+        `/catalog/module-templates/${modTplId}/revisions`
+      );
+      return (res.items || []) as unknown as T;
+    }
+    if (method === 'POST') {
+      return strictRequest(CONFIG_API_BASE, `/catalog/module-templates/${modTplId}/revisions`, {
+        method: 'POST',
+        body: options.body || '{}',
+      });
+    }
+  }
+
   if (pathname === '/templates') {
     if (method === 'GET') {
       const res = await strictRequest<{ items?: Array<Record<string, any>> }>(
@@ -944,10 +1031,36 @@ export async function liveBackendFetch<T = unknown>(
       );
 
       const existingNet = (existingSettings?.networkProfile || {}) as Record<string, any>;
-      const nextNetProfile: Record<string, string> = {};
+      const nextNetProfile: Record<string, string | null> = {};
+      const rawNetMode =
+        bodyObj.networkMode !== undefined ? String(bodyObj.networkMode).toUpperCase() : '';
+      const mappedNetType =
+        rawNetMode === 'CELLULAR' || rawNetMode === 'GSM'
+          ? 'GSM'
+          : rawNetMode === 'WIFI' || rawNetMode === 'ETHERNET'
+            ? rawNetMode
+            : typeof existingNet.networkType === 'string'
+              ? existingNet.networkType
+              : '';
+      if (mappedNetType) nextNetProfile.networkType = mappedNetType;
+
       const wifiVal =
         bodyObj.wifiSsid !== undefined ? String(bodyObj.wifiSsid).trim() : String(existingNet.wifiSsid || '').trim();
       if (wifiVal) nextNetProfile.wifiSsid = wifiVal.slice(0, 64);
+
+      const apnVal =
+        bodyObj.cellularApn !== undefined
+          ? String(bodyObj.cellularApn || '').trim()
+          : String(existingNet.cellularApn || '').trim();
+      if (apnVal) nextNetProfile.cellularApn = apnVal.slice(0, 128);
+
+      if (bodyObj.ethernetStaticIp !== undefined) {
+        const ipStr = bodyObj.ethernetStaticIp ? String(bodyObj.ethernetStaticIp).trim() : '';
+        nextNetProfile.ethernetStaticIp = ipStr || null;
+      } else if (typeof existingNet.ethernetStaticIp === 'string' && existingNet.ethernetStaticIp.trim()) {
+        nextNetProfile.ethernetStaticIp = existingNet.ethernetStaticIp.trim();
+      }
+
       if (typeof existingNet.ntpServer === 'string' && existingNet.ntpServer.trim()) {
         nextNetProfile.ntpServer = existingNet.ntpServer.trim().slice(0, 128);
       }
@@ -959,6 +1072,18 @@ export async function liveBackendFetch<T = unknown>(
         telemetryIntervalSec,
         recoveryWindowSec,
       };
+      if (bodyObj.enableOnboardIo !== undefined) {
+        putPayload.enableOnboardIo = Boolean(bodyObj.enableOnboardIo);
+      }
+      if (bodyObj.enableLocalRuleEngine !== undefined) {
+        putPayload.enableLocalRuleEngine = Boolean(bodyObj.enableLocalRuleEngine);
+      }
+      if (bodyObj.ioPollIntervalMs !== undefined) {
+        putPayload.ioPollIntervalMs = Math.min(
+          60000,
+          Math.max(100, Math.trunc(Number(bodyObj.ioPollIntervalMs) || 1000))
+        );
+      }
       if (Object.keys(nextNetProfile).length > 0) {
         putPayload.networkProfile = nextNetProfile;
       }
@@ -1013,7 +1138,8 @@ export async function liveBackendFetch<T = unknown>(
         `/sites/${siteId}/gateways/${uuid}`
       );
       const buses = (gwDetail.buses || gwDetail.gateway?.buses || []) as Array<Record<string, any>>;
-      const busId = String(buses[0]?.id || '');
+      const modbusBus = buses.find((b) => String(b.protocol) === 'modbus_rtu') || buses[0];
+      const busId = String(modbusBus?.id || '');
       const draftVersion = Number(gwDetail.draftVersion ?? gwDetail.gateway?.draftVersion ?? 1);
       if (!busId) {
         throw new ApiError(
@@ -1026,7 +1152,9 @@ export async function liveBackendFetch<T = unknown>(
         CONFIG_API_BASE,
         `/catalog/device-templates/${bodyObj.templateId}/revisions`
       );
-      const revisions = Array.isArray(tplDetail.data?.items) ? tplDetail.data.items : [];
+      const revisions = (Array.isArray(tplDetail.data?.items) ? tplDetail.data.items : [])
+        .slice()
+        .sort((a: Record<string, any>, b: Record<string, any>) => Number(b.revision ?? 0) - Number(a.revision ?? 0));
       const templateRevisionId = String(revisions[0]?.id || bodyObj.templateId || '');
       const deviceKey = slugifyKey(String(bodyObj.name || 'device'), 'dev').replace(/[^a-z0-9_]/g, '_');
 
@@ -1070,6 +1198,172 @@ export async function liveBackendFetch<T = unknown>(
   const clusterCommsMatch = pathname.match(/^\/clusters\/([^/]+)\/comms\/(.+)$/);
   if (clusterCommsMatch) {
     const [, uuid, commsPath] = clusterCommsMatch;
+    if (commsPath === 'modbus-rtu' || commsPath === 'modbus-rtu/scan') {
+      const sites = await fetchSites(bmsBase);
+      const { claimOnlyIds } = await fetchAllGatewaysWithSource(sites);
+      const siteId = sites[0]?.id || '1';
+
+      if (!claimOnlyIds.has(uuid)) {
+        if (commsPath === 'modbus-rtu' && method === 'GET') {
+          const [gwRes, hwListRes, healthRes] = await Promise.all([
+            rawRequest<Record<string, any>>(CONFIG_API_BASE, `/sites/${siteId}/gateways/${uuid}`),
+            rawRequest<{ items?: Array<Record<string, any>> }>(
+              CONFIG_API_BASE,
+              '/catalog/hardware-models'
+            ),
+            rawRequest<Record<string, any>>(EVENT_API_BASE, `/health/gateways/${uuid}`),
+          ]);
+          const gw = gwRes.ok ? gwRes.data : null;
+          const hardwareRevisionId = gw?.hardwareRevisionId ? String(gw.hardwareRevisionId) : '';
+          let hwPorts: Array<Record<string, any>> = [];
+          if (hardwareRevisionId && hwListRes.ok && Array.isArray(hwListRes.data?.items)) {
+            for (const model of hwListRes.data.items) {
+              const revRes = await rawRequest<{ items?: Array<Record<string, any>> }>(
+                CONFIG_API_BASE,
+                `/catalog/hardware-models/${model.id}/revisions`
+              );
+              const matched = (revRes.data?.items || []).find(
+                (r) => String(r.id) === hardwareRevisionId
+              );
+              if (matched?.definition?.ports && Array.isArray(matched.definition.ports)) {
+                hwPorts = matched.definition.ports;
+                break;
+              }
+            }
+          }
+
+          const hardwareUartPorts = hwPorts.map((p) => ({
+            alias: String(p.portKey || 'rs485_1'),
+            uart: String(p.uart || 'UART1'),
+            rxGpio: p.rxPin ?? null,
+            txGpio: p.txPin ?? null,
+            deReGpio: p.dePin ?? null,
+            allowedBaudRates: Array.isArray(p.allowedBaudRates) ? p.allowedBaudRates : [],
+          }));
+
+          const buses = Array.isArray(gw?.buses) ? gw.buses : [];
+          const activeBus =
+            buses.find((b: any) => b.protocol === 'modbus_rtu') || buses[0] || null;
+          const ts = (activeBus?.transportSettings || {}) as Record<string, any>;
+          const profile = activeBus
+            ? {
+                hwUartRef: String(activeBus.portKey || hardwareUartPorts[0]?.alias || 'rs485_1'),
+                configJson: {
+                  hwUartRef: String(activeBus.portKey || hardwareUartPorts[0]?.alias || 'rs485_1'),
+                  operatingMode: String(ts.operatingMode || 'master').toUpperCase(),
+                  localSlaveId: Number(ts.localSlaveId ?? 1),
+                  baudRate: Number(ts.baudRate ?? 9600),
+                  dataBits: Number(ts.dataBits ?? 8),
+                  parity: String(ts.parity || 'none').toUpperCase(),
+                  stopBits: Number(ts.stopBits ?? 1),
+                  responseTimeoutMs: Number(ts.timeoutMs ?? 1000),
+                  interFrameDelayMs: Number(ts.interFrameDelayMs ?? 50),
+                  retries: Number(ts.retries ?? 2),
+                  coalescingEnabled:
+                    ts.coalescingEnabled !== undefined ? Boolean(ts.coalescingEnabled) : true,
+                  maxRegisters: Number(ts.maxRegisters ?? 60),
+                  probeRegister: ts.probeRegister ?? null,
+                },
+              }
+            : null;
+
+          const healthDevices = Array.isArray(healthRes.data?.devices)
+            ? healthRes.data.devices
+            : [];
+          const healthByModule = new Map<number, Record<string, any>>();
+          for (const hd of healthDevices) {
+            if (typeof hd?.moduleId === 'number') healthByModule.set(hd.moduleId, hd);
+          }
+
+          const gwDevices = Array.isArray(gw?.devices) ? gw.devices : [];
+          const slaves = gwDevices.map((d: any) => {
+            const hd = typeof d.moduleId === 'number' ? healthByModule.get(d.moduleId) : undefined;
+            return {
+              deviceUuid: String(d.id),
+              slaveId: d.slaveAddress ?? d.modbusSlaveAddress ?? null,
+              name: String(d.name || d.deviceKey || ''),
+              templateName: String(d.templateName || d.templateRevisionId || '—'),
+              lastPollLatencyMs: hd?.lastPollLatencyMs ?? 0,
+              crcErrorCount: hd?.crcErrors ?? 0,
+              timeoutPct: hd?.timeoutPct ?? 0,
+              status: String(hd?.status || 'UNKNOWN'),
+            };
+          });
+
+          return { profile, hardwareUartPorts, slaves } as unknown as T;
+        }
+
+        if (commsPath === 'modbus-rtu' && (method === 'PUT' || method === 'POST' || method === 'PATCH')) {
+          const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+          const cfg = (bodyObj.configJson || bodyObj) as Record<string, any>;
+          const portKey = String(bodyObj.hwUartRef || cfg.hwUartRef || 'rs485_1').trim();
+
+          const gwDetail = await strictRequest<Record<string, any>>(
+            CONFIG_API_BASE,
+            `/sites/${siteId}/gateways/${uuid}`
+          );
+          const draftVersion = Number(gwDetail.draftVersion ?? 1);
+          const operatingMode = String(cfg.operatingMode || 'MASTER').toLowerCase() === 'slave'
+            ? 'slave'
+            : 'master';
+          const payload: Record<string, any> = {
+            protocol: 'modbus_rtu',
+            operatingMode,
+            ...(operatingMode === 'slave'
+              ? { localSlaveId: Math.min(247, Math.max(1, Number(cfg.localSlaveId ?? 1))) }
+              : {}),
+            baudRate: Number(cfg.baudRate ?? 9600),
+            dataBits: Number(cfg.dataBits) === 7 ? 7 : 8,
+            parity: String(cfg.parity || 'NONE').toLowerCase(),
+            stopBits: Number(cfg.stopBits) === 2 ? 2 : 1,
+            timeoutMs: Math.min(10000, Math.max(50, Number(cfg.responseTimeoutMs ?? cfg.timeoutMs ?? 1000))),
+            interFrameDelayMs: Math.min(5000, Math.max(0, Number(cfg.interFrameDelayMs ?? 50))),
+            retries: Math.min(5, Math.max(0, Number(cfg.retries ?? 2))),
+            coalescingEnabled:
+              cfg.coalescingEnabled !== undefined ? Boolean(cfg.coalescingEnabled) : true,
+            maxRegisters: Math.min(125, Math.max(1, Number(cfg.maxRegisters ?? 60))),
+          };
+          if (cfg.probeRegister && typeof cfg.probeRegister === 'object') {
+            payload.probeRegister = cfg.probeRegister;
+          }
+
+          return strictRequest(
+            CONFIG_API_BASE,
+            `/sites/${siteId}/gateways/${uuid}/buses/${encodeURIComponent(portKey)}`,
+            {
+              method: 'PUT',
+              headers: { 'If-Match': `"draft-${draftVersion}"` },
+              body: JSON.stringify(payload),
+            }
+          );
+        }
+
+        if (commsPath === 'modbus-rtu/scan' && method === 'POST') {
+          const bodyObj = options.body ? JSON.parse(String(options.body)) : {};
+          const startId = Math.min(247, Math.max(1, Number(bodyObj.startId ?? 1)));
+          const endId = Math.min(247, Math.max(startId, Number(bodyObj.endId ?? 16)));
+          const cmd = await strictRequest<Record<string, any>>(
+            CONFIG_API_BASE,
+            `/gateways/${uuid}/commands`,
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                commandKey: 'DISCOVER_DEVICES',
+                arguments: { startSlaveId: startId, endSlaveId: endId },
+                ttlSeconds: 60,
+              }),
+            }
+          );
+          return {
+            command: cmd,
+            discoveredSlaves: [],
+            frames: [],
+            simulatedResults: false,
+          } as unknown as T;
+        }
+      }
+    }
+
     if (method === 'GET') {
       return (getClusterDraft(uuid).comms[commsPath] || { bindings: [], devices: [] }) as unknown as T;
     }

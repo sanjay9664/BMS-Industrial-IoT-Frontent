@@ -13,7 +13,12 @@ import {
   Signal,
   Wifi,
 } from 'lucide-react';
-import { createClusterSchema } from '@sochiot/shared';
+import {
+  CLUSTER_TEMPLATE_OPTIONS,
+  CLUSTER_TEMPLATES,
+  ClusterTemplate,
+  createClusterSchema,
+} from '@sochiot/shared';
 import { apiFetch } from '@/lib/api';
 import type { ClusterRecord, HardwareModelSummary, LocationSummary } from '@/types/domain';
 import { DEFAULT_MQTT_PROFILE_ID, DEFAULT_MQTT_TOPICS, DEFAULT_MQTT_TOPIC_STATUS, useUiStore } from '@/stores/uiStore';
@@ -55,6 +60,7 @@ export default function ClustersPage() {
     name: '',
     hwId: '',
     hardwareModelId: '',
+    clusterTemplate: ClusterTemplate.CLUSTER_VER_2_0,
     locationId: '',
     networkMode: 'ETHERNET',
     wifiSsid: '',
@@ -506,6 +512,25 @@ export default function ClustersPage() {
                 Preview Pin Map
               </button>
             </div>
+          </div>
+          <div className="mb-2">
+            <label className="form-label fw-medium">Cluster Template</label>
+            <select
+              className="form-select"
+              value={form.clusterTemplate}
+              onChange={(e) =>
+                setForm({ ...form, clusterTemplate: e.target.value as ClusterTemplate })
+              }
+            >
+              {CLUSTER_TEMPLATE_OPTIONS.map((tplKey) => {
+                const tpl = CLUSTER_TEMPLATES[tplKey];
+                return (
+                  <option key={tplKey} value={tplKey}>
+                    {tpl.name} (v{tpl.version} · {tpl.networkFieldVOS.length} fields)
+                  </option>
+                );
+              })}
+            </select>
           </div>
           <div className="mb-2">
             <label className="form-label fw-medium">Location *</label>

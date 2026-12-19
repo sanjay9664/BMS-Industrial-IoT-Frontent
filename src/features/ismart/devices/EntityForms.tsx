@@ -20,6 +20,7 @@ import {
   Thermometer,
   Trash2,
 } from 'lucide-react';
+import { CLUSTER_TEMPLATE_OPTIONS, CLUSTER_TEMPLATES, ClusterTemplate } from '@sochiot/shared';
 import type {
   DeviceEntityModuleRow,
   DeviceTemplateItem,
@@ -185,21 +186,47 @@ export function CreateNetworkingHardwareForm({
   const [name, setName] = useState('');
   const [hardwareType, setHardwareType] = useState('Cluster');
   const [connectionType, setConnectionType] = useState('Have Device Nodes');
-  const [templateName, setTemplateName] = useState(networkTemplates[0]?.name || '');
+  const templateOptions = useMemo<NetworkTemplateItem[]>(() => {
+    const existing = new Set(networkTemplates.map((t) => t.name.toLowerCase()));
+    const defaults: NetworkTemplateItem[] = CLUSTER_TEMPLATE_OPTIONS.filter(
+      (key) => !existing.has(key.toLowerCase())
+    ).map((key) => {
+      const tpl = CLUSTER_TEMPLATES[key];
+      return {
+        id: String(tpl.id),
+        name: tpl.name,
+        nodeType: tpl.gatewayType.displayName,
+        lastUpdated: new Date(tpl.lastUpdatedInMillis).toISOString(),
+        fields: tpl.networkFieldVOS.map((f) => ({
+          id: String(f.id),
+          displayName: f.displayName,
+          fieldName: f.fieldName,
+          fieldType: f.fieldType.displayName as 'Read' | 'Write',
+          dataType: f.dataType.displayName as NetworkTemplateItem['fields'][number]['dataType'],
+          supportedValues: f.supportedValues.filter(Boolean).join(', '),
+        })),
+      };
+    });
+    return [...networkTemplates, ...defaults];
+  }, [networkTemplates]);
+  const [templateName, setTemplateName] = useState(
+    networkTemplates[0]?.name || ClusterTemplate.CLUSTER_VER_2_0
+  );
   const [icon, setIcon] = useState('AccessPoint');
   const [mobilityType, setMobilityType] = useState<'Static' | 'Moving'>('Static');
 
   const initialFields = useMemo(() => {
-    const tpl = networkTemplates.find((t) => t.name === templateName);
+    const tpl = templateOptions.find((t) => t.name === templateName);
     if (!tpl) return [];
     return tpl.fields.map<NetworkFieldValueItem>((f) => ({
       fieldName: f.fieldName || f.displayName,
       dataType: f.dataType,
       fieldType: f.fieldType,
       value: '',
-      supportedValue: f.dataType === 'Boolean' ? 'true / false' : 'any',
+      supportedValue:
+        f.supportedValues || (f.dataType === 'Boolean' ? 'true / false' : 'any'),
     }));
-  }, [networkTemplates, templateName]);
+  }, [templateOptions, templateName]);
 
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
 
@@ -286,7 +313,7 @@ export function CreateNetworkingHardwareForm({
               value={templateName}
               onChange={(e) => setTemplateName(e.target.value)}
             >
-              {networkTemplates.map((nt) => (
+              {templateOptions.map((nt) => (
                 <option key={nt.id} value={nt.name}>
                   {nt.name} ({nt.nodeType})
                 </option>

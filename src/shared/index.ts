@@ -1,5 +1,6 @@
 export * from './constants/protocols';
 export * from './constants/mcuDefinitions';
+export * from './constants/clusterTemplates';
 export * from './utils/safeMath';
 export * from './utils/eventDecoder';
 export * from './utils/pinValidator';

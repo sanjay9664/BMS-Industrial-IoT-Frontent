@@ -128,6 +128,15 @@ export interface ClusterRecord {
   healthReportIntervalSec: number;
   enableOnboardIo: boolean;
   enableLocalRuleEngine: boolean;
+  ioPollIntervalMs?: number;
+  virtualDevices?: Array<{
+    id: string;
+    virtualType: 'onboard_io' | 'local_rule_engine';
+    legacyVirtualId: 254 | 255;
+    moduleId: number;
+    name: string;
+    enabled: boolean;
+  }>;
   scheduledRestartTime?: string | null;
   isVirtualLocalServer?: boolean;
   settingsVersion: number;

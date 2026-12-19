@@ -53,8 +53,10 @@ export default function ModbusRtuPage() {
     if (rtuData?.profile?.configJson) {
       setCfg({
         ...rtuData.profile.configJson,
-        hwUartRef: rtuData.profile.hwUartRef || 'RS485_1',
+        hwUartRef: rtuData.profile.hwUartRef || rtuData?.hardwareUartPorts?.[0]?.alias || 'rs485_1',
       });
+    } else if (Array.isArray(rtuData?.hardwareUartPorts) && rtuData.hardwareUartPorts.length > 0) {
+      setCfg((prev: any) => ({ ...prev, hwUartRef: rtuData.hardwareUartPorts[0].alias }));
     }
   }, [rtuData]);
 
